@@ -33,10 +33,9 @@ def phone2str(phone_string: str, mobile=True) -> str:
         sp_parts = phone_string.strip("+").split()
         result = "，".join([verbalize_digit(part, alt_one=True) for part in sp_parts])
         return result
-    else:
-        sil_parts = phone_string.split("-")
-        result = "，".join([verbalize_digit(part, alt_one=True) for part in sil_parts])
-        return result
+    sil_parts = phone_string.split("-")
+    result = "，".join([verbalize_digit(part, alt_one=True) for part in sil_parts])
+    return result
 
 
 def replace_phone(match) -> str:

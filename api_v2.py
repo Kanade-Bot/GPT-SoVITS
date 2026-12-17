@@ -123,14 +123,15 @@ RESP:
 
 """
 
-from tools.portable_runtime import FFMPEG_EXE, activate as activate_portable_runtime
+from tools.portable_runtime import FFMPEG_EXE
+from tools.portable_runtime import activate as activate_portable_runtime
 
 activate_portable_runtime(change_cwd=True)
 
 import os
 import sys
 import traceback
-from typing import Generator, Union, Optional
+from typing import Optional, Union
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
@@ -138,31 +139,41 @@ sys.path.append("%s/GPT_SoVITS" % (now_dir))
 
 import argparse
 import asyncio
-import anyio
-import subprocess
-import wave
 import signal
+import subprocess
+import threading
+import wave
+from io import BytesIO
+
+import anyio
 import numpy as np
 import soundfile as sf
+import uvicorn
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import StreamingResponse, JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
-import uvicorn
-from io import BytesIO
-from tools.i18n.i18n import I18nAuto
-from GPT_SoVITS.TTS_infer_pack.TTS import TTS, TTS_Config
+
 from GPT_SoVITS.TTS_infer_pack.streaming import validate_streaming_options
-from GPT_SoVITS.TTS_infer_pack.text_segmentation_method import get_method_names as get_cut_method_names
-from pydantic import BaseModel
-import threading
+from GPT_SoVITS.TTS_infer_pack.text_segmentation_method import (
+    get_method_names as get_cut_method_names,
+)
+from GPT_SoVITS.TTS_infer_pack.TTS import TTS, TTS_Config
+from tools.i18n.i18n import I18nAuto
 
 # print(sys.path)
 i18n = I18nAuto()
 cut_method_names = get_cut_method_names()
 
 parser = argparse.ArgumentParser(description="GPT-SoVITS api")
-parser.add_argument("-c", "--tts_config", type=str, default="GPT_SoVITS/configs/tts_infer.yaml", help="tts_infer路径")
+parser.add_argument(
+    "-c",
+    "--tts_config",
+    type=str,
+    default="GPT_SoVITS/configs/tts_infer.yaml",
+    help="tts_infer路径",
+)
 parser.add_argument("-a", "--bind_addr", type=str, default="127.0.0.1", help="default: 127.0.0.1")
 parser.add_argument("-p", "--port", type=int, default="9880", help="default: 9880")
 args = parser.parse_args()
@@ -208,8 +219,8 @@ class TTS_Request(BaseModel):
     cfg_rate: Optional[float] = None
     # cache-dit (DBCache) for the V3/V4/V5 DiT sampler; off by default. Field names match
     # the ones the TTS pipeline and the CLI use.
-    cache_dit: str = "off"                 # off | auto | f4 | f8 | f16
-    dbcache_fn: Optional[int] = None       # front blocks (overrides cache_dit)
+    cache_dit: str = "off"  # off | auto | f4 | f8 | f16
+    dbcache_fn: Optional[int] = None  # front blocks (overrides cache_dit)
     dbcache_threshold: Optional[float] = None
     dbcache_warmup: Optional[int] = None
     dbcache_downsample: Optional[int] = None
@@ -283,8 +294,6 @@ def pack_ogg(io_buffer: BytesIO, data: np.ndarray, rate: int):
         with sf.SoundFile(io_buffer, mode="w", samplerate=rate, channels=1, format="ogg") as audio_file:
             audio_file.write(data)
 
-
-
     # See: https://docs.python.org/3/library/threading.html
     # The stack size of this thread is at least 32768
     # If stack overflow error still occurs, just modify the `stack_size`.
@@ -298,11 +307,11 @@ def pack_ogg(io_buffer: BytesIO, data: np.ndarray, rate: int):
         pack_ogg_thread.join()
     except RuntimeError as e:
         # If changing the thread stack size is unsupported, a RuntimeError is raised.
-        print("RuntimeError: {}".format(e))
+        print(f"RuntimeError: {e}")
         print("Changing the thread stack size is unsupported.")
     except ValueError as e:
         # If the specified stack size is invalid, a ValueError is raised and the stack size is unmodified.
-        print("ValueError: {}".format(e))
+        print(f"ValueError: {e}")
         print("The specified stack size is invalid.")
 
     return io_buffer
@@ -390,7 +399,6 @@ def check_params(req: dict):
     text: str = req.get("text", "")
     text_lang: str = req.get("text_lang", "")
     ref_audio_path: str = req.get("ref_audio_path", "")
-    streaming_mode: bool = req.get("streaming_mode", False)
     media_type: str = req.get("media_type", "wav")
     prompt_lang: str = req.get("prompt_lang", "")
     text_split_method: str = req.get("text_split_method", "cut5")
@@ -401,14 +409,14 @@ def check_params(req: dict):
         return JSONResponse(status_code=400, content={"message": "text is required"})
     if text_lang in [None, ""]:
         return JSONResponse(status_code=400, content={"message": "text_lang is required"})
-    elif text_lang.lower() not in tts_config.languages:
+    if text_lang.lower() not in tts_config.languages:
         return JSONResponse(
             status_code=400,
             content={"message": f"text_lang: {text_lang} is not supported in version {tts_config.version}"},
         )
     if prompt_lang in [None, ""]:
         return JSONResponse(status_code=400, content={"message": "prompt_lang is required"})
-    elif prompt_lang.lower() not in tts_config.languages:
+    if prompt_lang.lower() not in tts_config.languages:
         return JSONResponse(
             status_code=400,
             content={"message": f"prompt_lang: {prompt_lang} is not supported in version {tts_config.version}"},
@@ -420,7 +428,8 @@ def check_params(req: dict):
 
     if text_split_method not in cut_method_names:
         return JSONResponse(
-            status_code=400, content={"message": f"text_split_method:{text_split_method} is not supported"}
+            status_code=400,
+            content={"message": f"text_split_method:{text_split_method} is not supported"},
         )
 
     return None
@@ -469,6 +478,7 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
     async def cleanup_stream():
         nonlocal stream_cleanup_task
         if stream_cleanup_task is None:
+
             async def close_and_release():
                 try:
                     if tts_generator is not None:
@@ -521,7 +531,10 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
             return_fragment = False
             fixed_length_chunk = True
         else:
-            return JSONResponse(status_code=400, content={"message": f"the value of streaming_mode must be 0, 1, 2, 3(int) or true/false(bool)"})
+            return JSONResponse(
+                status_code=400,
+                content={"message": "the value of streaming_mode must be 0, 1, 2, 3(int) or true/false(bool)"},
+            )
 
         req["streaming_mode"] = streaming_mode
         req["return_fragment"] = return_fragment
@@ -539,7 +552,10 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
                 if first_chunk is _STREAM_END:
                     return JSONResponse(
                         status_code=400,
-                        content={"message": "tts failed", "Exception": "stream produced no PCM audio"},
+                        content={
+                            "message": "tts failed",
+                            "Exception": "stream produced no PCM audio",
+                        },
                     )
 
             async def streaming_generator():
@@ -558,9 +574,7 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
                             yield wave_header_chunk(sample_rate=sr)
                             media_type = "raw"
                         first_audio = False
-                        packed = await _run_in_threadpool_shielded(
-                            pack_audio, BytesIO(), chunk, sr, media_type
-                        )
+                        packed = await _run_in_threadpool_shielded(pack_audio, BytesIO(), chunk, sr, media_type)
                         yield packed.getvalue()
                         item = _STREAM_END
                 finally:
@@ -690,7 +704,7 @@ async def tts_get_endpoint(
 
 @APP.post("/tts")
 async def tts_post_endpoint(request: TTS_Request, raw_request: Request):
-    req = request.dict()
+    req = request.model_dump()
     request_body = await raw_request.json()
     raw_streaming_mode = request_body.get("streaming_mode", request.streaming_mode)
     return await tts_handle(req, raw_streaming_mode=raw_streaming_mode)

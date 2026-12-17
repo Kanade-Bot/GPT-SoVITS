@@ -61,18 +61,14 @@ def load_env() -> tuple[str, str]:
     return env["DEEPSEEK_API_KEY"], env["DEEPSEEK_BASE_URL"].rstrip("/")
 
 
-def call_llm(
-    api_key: str, base_url: str, sentences: list[str], max_tokens: int = 8192
-) -> list[int]:
+def call_llm(api_key: str, base_url: str, sentences: list[str], max_tokens: int = 8192) -> list[int]:
     payload = {
         "model": "deepseek-chat",
         "messages": [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
                 "role": "user",
-                "content": json.dumps(
-                    [{"i": i, "t": s} for i, s in enumerate(sentences)], ensure_ascii=False
-                ),
+                "content": json.dumps([{"i": i, "t": s} for i, s in enumerate(sentences)], ensure_ascii=False),
             },
         ],
         "temperature": 0,

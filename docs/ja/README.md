@@ -71,9 +71,9 @@ Windows ユーザー: (Windows 10 以降でテスト済み)、[統合パッケ�
 ### Linux
 
 ```bash
-conda create -n GPTSoVits python=3.10
+conda create -n GPTSoVits python=3.12
 conda activate GPTSoVits
-bash install.sh --device <CU126|CU128|ROCM|CPU> --source <HF|HF-Mirror|ModelScope> [--download-uvr5]
+bash install.sh --device <CU126|CU128|CPU> --source <HF|HF-Mirror|ModelScope> [--download-uvr5]
 ```
 
 ### macOS
@@ -83,7 +83,7 @@ bash install.sh --device <CU126|CU128|ROCM|CPU> --source <HF|HF-Mirror|ModelScop
 以下のコマンドを実行してこのプロジェクトをインストールします:
 
 ```bash
-conda create -n GPTSoVits python=3.10
+conda create -n GPTSoVits python=3.12
 conda activate GPTSoVits
 bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--download-uvr5]
 ```
@@ -93,11 +93,16 @@ bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--downloa
 #### 依存関係をインストールします
 
 ```bash
-conda create -n GPTSoVits python=3.10
-conda activate GPTSoVits
-
-pip install -r extra-req.txt --no-deps
-pip install -r requirements.txt
+# Dependencies are declared in pyproject.toml and pinned in uv.lock.
+# Install uv first: https://docs.astral.sh/uv/getting-started/installation/
+# Then sync exactly ONE device group into .venv/ (Python 3.11 or 3.12, 3.12 recommended):
+uv sync --group cpu     # CPU only (Linux / macOS / Windows)
+uv sync --group cu132   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
+uv sync --group cu126   # NVIDIA GPU, drivers that only support CUDA 12.x
+uv sync --group cu128   # NVIDIA GPU, legacy option (PyTorch 2.11)
+# Everything runs through that environment, e.g.
+.venv/bin/python webui.py        # Linux / macOS
+.venv/Scripts/python webui.py    # Windows
 ```
 
 #### FFmpeg をインストールします

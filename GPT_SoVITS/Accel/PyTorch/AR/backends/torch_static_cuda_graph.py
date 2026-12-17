@@ -12,7 +12,6 @@ from ..t2s_model_abc import (
     TransformerDecoderABC,
 )
 
-
 Tensor = torch.Tensor
 
 
@@ -35,7 +34,7 @@ class Attention(AttentionABC):
         k = k.view(bsz, seqlen, self.n_head, self.head_dim)
         v = v.view(bsz, seqlen, self.n_head, self.head_dim)
 
-        q, k, v = map(lambda x: x.transpose(1, 2), (q, k, v))
+        q, k, v = (x.transpose(1, 2) for x in (q, k, v))
 
         k, v = self.kv_class.update(input_pos, k, v, kv_cache)
 
@@ -106,10 +105,8 @@ class T2SDecoder(T2SDecoderABC):
     def pre_forward_slots_hook(self, slots, runner):
         mask = runner.extra_buffers["attn_mask"]
         positions = torch.arange(self.max_seq_length, device=runner.device)
-        mask[:len(slots)].copy_(
-            (positions[None, :] < runner.input_pos_buf[:len(slots), None])[:, None, None, :]
-        )
-        return {"attn_mask": mask[:len(slots)]}
+        mask[: len(slots)].copy_((positions[None, :] < runner.input_pos_buf[: len(slots), None])[:, None, None, :])
+        return {"attn_mask": mask[: len(slots)]}
 
     def post_forward_slots_hook(self, slots, runner) -> None:
         return

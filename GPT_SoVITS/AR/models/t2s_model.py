@@ -129,8 +129,7 @@ class T2SBlock:
 
         if padding_mask.dtype == torch.bool:
             return x.masked_fill(padding_mask, 0)
-        else:
-            return x * padding_mask
+        return x * padding_mask
 
     def process_prompt(
         self,
@@ -259,7 +258,7 @@ class T2STransformer:
 
 class Text2SemanticDecoder(nn.Module):
     def __init__(self, config, norm_first=False, top_k=3):
-        super(Text2SemanticDecoder, self).__init__()
+        super().__init__()
         self.model_dim = config["model"]["hidden_dim"]
         self.embedding_dim = config["model"]["embedding_dim"]
         self.num_head = config["model"]["head"]
@@ -270,7 +269,7 @@ class Text2SemanticDecoder(nn.Module):
         self.p_dropout = config["model"]["dropout"]
         self.EOS = config["model"]["EOS"]
         self.norm_first = norm_first
-        assert self.EOS == self.vocab_size - 1
+        assert self.vocab_size - 1 == self.EOS
         # should be same as num of kmeans bin
         # assert self.EOS == 1024
         self.bert_proj = nn.Linear(1024, self.embedding_dim)
@@ -420,7 +419,7 @@ class Text2SemanticDecoder(nn.Module):
             mask=xy_attn_mask,
         )
         x_len = x_lens.max()
-        logits = self.ar_predict_layer(xy_dec[:, x_len-1:])
+        logits = self.ar_predict_layer(xy_dec[:, x_len - 1 :])
 
         ###### DPO #############
         reject_xy_pos, reject_xy_attn_mask, reject_targets = self.make_input_data(
@@ -432,7 +431,7 @@ class Text2SemanticDecoder(nn.Module):
             mask=reject_xy_attn_mask,
         )
         x_len = x_lens.max()
-        reject_logits = self.ar_predict_layer(reject_xy_dec[:, x_len-1:])
+        reject_logits = self.ar_predict_layer(reject_xy_dec[:, x_len - 1 :])
 
         # loss
         # from feiteng: 每次 duration 越多, 梯度更新也应该更多, 所以用 sum
@@ -502,7 +501,7 @@ class Text2SemanticDecoder(nn.Module):
             (xy_pos, None),
             mask=xy_attn_mask,
         )
-        logits = self.ar_predict_layer(xy_dec[:, x_len-1:]).permute(0, 2, 1)
+        logits = self.ar_predict_layer(xy_dec[:, x_len - 1 :]).permute(0, 2, 1)
         # loss
         # from feiteng: 每次 duration 越多, 梯度更新也应该更多, 所以用 sum
         loss = F.cross_entropy(logits, targets, reduction="sum")
@@ -711,7 +710,7 @@ class Text2SemanticDecoder(nn.Module):
                 attn_mask = F.pad(attn_mask, (0, 1), value=False)
 
             if idx < 11:  ###至少预测出10个token不然不给停止（0.4s）
-                logits = logits[:, :-1] 
+                logits = logits[:, :-1]
 
             samples = sample(
                 logits, y, top_k=top_k, top_p=top_p, repetition_penalty=repetition_penalty, temperature=temperature
@@ -796,18 +795,20 @@ class Text2SemanticDecoder(nn.Module):
         y_list = []
         idx_list = []
         for i in range(len(x)):
-            y, idx = next(self.infer_panel_naive(
-                x[i].unsqueeze(0),
-                x_lens[i],
-                prompts[i].unsqueeze(0) if prompts is not None else None,
-                bert_feature[i].unsqueeze(0),
-                top_k,
-                top_p,
-                early_stop_num,
-                temperature,
-                repetition_penalty,
-                **kwargs,
-            ))
+            y, idx = next(
+                self.infer_panel_naive(
+                    x[i].unsqueeze(0),
+                    x_lens[i],
+                    prompts[i].unsqueeze(0) if prompts is not None else None,
+                    bert_feature[i].unsqueeze(0),
+                    top_k,
+                    top_p,
+                    early_stop_num,
+                    temperature,
+                    repetition_penalty,
+                    **kwargs,
+                )
+            )
             y_list.append(y[0])
             idx_list.append(idx)
 
@@ -828,10 +829,9 @@ class Text2SemanticDecoder(nn.Module):
         chunk_length: int = 24,
         **kwargs,
     ):
-        mute_emb_sim_matrix = kwargs.get("mute_emb_sim_matrix", None)
+        mute_emb_sim_matrix = kwargs.get("mute_emb_sim_matrix")
         chunk_split_thershold = kwargs.get("chunk_split_thershold", 0.3)
         check_token_num = 2
-
 
         x = self.ar_text_embedding(x)
         x = x + self.bert_proj(bert_feature.transpose(1, 2))
@@ -887,7 +887,7 @@ class Text2SemanticDecoder(nn.Module):
         token_counter = 0
         curr_ptr = prefix_len
         for idx in tqdm(range(1500)):
-            token_counter+=1
+            token_counter += 1
             if xy_attn_mask is not None:
                 xy_dec, k_cache, v_cache = self.t2s_transformer.process_prompt(xy_pos, xy_attn_mask, None)
             else:
@@ -912,7 +912,7 @@ class Text2SemanticDecoder(nn.Module):
 
             if torch.argmax(logits, dim=-1)[0] == self.EOS or samples[0, 0] == self.EOS:
                 stop = True
-                y=y[:, :-1]
+                y = y[:, :-1]
                 token_counter -= 1
 
             if idx == 1499:
@@ -924,29 +924,29 @@ class Text2SemanticDecoder(nn.Module):
                     print("bad zero prediction")
                 # print(f"T2S Decoding EOS [{prefix_len} -> {y.shape[1]}]")
                 if streaming_mode:
-                    yield y[:, curr_ptr:] if curr_ptr<y.shape[1] else None, True
+                    yield y[:, curr_ptr:] if curr_ptr < y.shape[1] else None, True
                 break
 
-
-            if streaming_mode and (mute_emb_sim_matrix is not None) and (token_counter >= chunk_length+check_token_num):
+            if (
+                streaming_mode
+                and (mute_emb_sim_matrix is not None)
+                and (token_counter >= chunk_length + check_token_num)
+            ):
                 score = mute_emb_sim_matrix[y[0, curr_ptr:]] - chunk_split_thershold
-                score[score<0]=-1
-                score[:-1]=score[:-1]+score[1:] ##考虑连续两个token
+                score[score < 0] = -1
+                score[:-1] = score[:-1] + score[1:]  ##考虑连续两个token
                 argmax_idx = score.argmax()
 
-                if score[argmax_idx]>=0 and argmax_idx+1>=chunk_length: 
+                if score[argmax_idx] >= 0 and argmax_idx + 1 >= chunk_length:
                     print(f"\n\ncurr_ptr:{curr_ptr}")
                     yield y[:, curr_ptr:], False
-                    token_counter -= argmax_idx+1
-                    curr_ptr += argmax_idx+1
-
+                    token_counter -= argmax_idx + 1
+                    curr_ptr += argmax_idx + 1
 
             elif streaming_mode and (mute_emb_sim_matrix is None) and (token_counter >= chunk_length):
                 yield y[:, -token_counter:], False
-                curr_ptr+=token_counter
+                curr_ptr += token_counter
                 token_counter = 0
-                
-
 
             ####################### update next step ###################################
             y_emb = self.ar_audio_embedding(y[:, -1:])
@@ -954,14 +954,10 @@ class Text2SemanticDecoder(nn.Module):
                 :, y_len + idx
             ].to(dtype=y_emb.dtype, device=y_emb.device)
 
-
-
         if not streaming_mode:
             if ref_free:
                 yield y, 0
             yield y, idx
-
-
 
     def infer_panel(
         self,
@@ -976,6 +972,17 @@ class Text2SemanticDecoder(nn.Module):
         repetition_penalty: float = 1.35,
         **kwargs,
     ):
-        return next(self.infer_panel_naive(
-            x, x_lens, prompts, bert_feature, top_k, top_p, early_stop_num, temperature, repetition_penalty, **kwargs
-        ))
+        return next(
+            self.infer_panel_naive(
+                x,
+                x_lens,
+                prompts,
+                bert_feature,
+                top_k,
+                top_p,
+                early_stop_num,
+                temperature,
+                repetition_penalty,
+                **kwargs,
+            )
+        )

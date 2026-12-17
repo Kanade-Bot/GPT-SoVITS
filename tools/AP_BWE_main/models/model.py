@@ -1,7 +1,7 @@
 import torch
 import torch.nn.functional as F
-import torch.nn as nn
-from torch.nn.utils import weight_norm, spectral_norm
+from torch import nn
+from torch.nn.utils import spectral_norm, weight_norm
 
 
 # from utils import init_weights, get_padding
@@ -15,8 +15,9 @@ def init_weights(m, mean=0.0, std=0.01):
         m.weight.data.normal_(mean, std)
 
 
+from typing import List, Tuple
+
 import numpy as np
-from typing import Tuple, List
 
 LRELU_SLOPE = 0.1
 
@@ -75,7 +76,7 @@ class ConvNeXtBlock(nn.Module):
 
 class APNet_BWE_Model(torch.nn.Module):
     def __init__(self, h):
-        super(APNet_BWE_Model, self).__init__()
+        super().__init__()
         self.h = h
         self.adanorm_num_embeddings = None
         layer_scale_init_value = 1 / h.ConvNeXt_layers
@@ -146,7 +147,7 @@ class APNet_BWE_Model(torch.nn.Module):
 
 class DiscriminatorP(torch.nn.Module):
     def __init__(self, period, kernel_size=5, stride=3, use_spectral_norm=False):
-        super(DiscriminatorP, self).__init__()
+        super().__init__()
         self.period = period
         norm_f = weight_norm if use_spectral_norm == False else spectral_norm
         self.convs = nn.ModuleList(
@@ -185,7 +186,7 @@ class DiscriminatorP(torch.nn.Module):
 
 class MultiPeriodDiscriminator(torch.nn.Module):
     def __init__(self):
-        super(MultiPeriodDiscriminator, self).__init__()
+        super().__init__()
         self.discriminators = nn.ModuleList(
             [
                 DiscriminatorP(2),
@@ -201,7 +202,7 @@ class MultiPeriodDiscriminator(torch.nn.Module):
         y_d_gs = []
         fmap_rs = []
         fmap_gs = []
-        for i, d in enumerate(self.discriminators):
+        for _i, d in enumerate(self.discriminators):
             y_d_r, fmap_r = d(y)
             y_d_g, fmap_g = d(y_hat)
             y_d_rs.append(y_d_r)

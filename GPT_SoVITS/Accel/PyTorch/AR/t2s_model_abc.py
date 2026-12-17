@@ -20,7 +20,6 @@ from .. import nn
 from .quantization import replace_all_linear_with_fp8
 from .structs import KVCache, KVCacheProtocol, T2SSession
 
-
 if TYPE_CHECKING:
     from .runner import ModelRunner
 
@@ -242,11 +241,11 @@ class AttentionABC(nn.Module, ABC):
 
         q, k, v = self.in_proj(x).chunk(3, dim=-1)
 
-        q, k, v = map(lambda x: x.contiguous().view(bsz, seqlen, self.n_head, self.head_dim), (q, k, v))
+        q, k, v = (x.contiguous().view(bsz, seqlen, self.n_head, self.head_dim) for x in (q, k, v))
 
         self.kv_class.prefill_kv(k, v, kv_cache)
 
-        q, k, v = map(lambda x: x.transpose(1, 2), (q, k, v))
+        q, k, v = (x.transpose(1, 2) for x in (q, k, v))
 
         attn = F.scaled_dot_product_attention(q, k, v, attn_mask)
 
@@ -393,7 +392,7 @@ class T2SDecoderABC(nn.Module, ABC):
         self.max_seq_length = max_seq_length
         self.max_batch_size = max_batch_size
         self.EOS = EOS
-        assert self.EOS == self.vocab_size - 1
+        assert self.vocab_size - 1 == self.EOS
 
         self.bert_proj = nn.Linear(1024, self.embedding_dim)
         self.ar_predict_layer = nn.Linear(self.hidden_dim, self.vocab_size, bias=False)
@@ -465,7 +464,7 @@ class T2SDecoderABC(nn.Module, ABC):
             dtype=bert_features[0].dtype,
         )
 
-        bert_features = list(map(lambda x: x.transpose(0, 1), bert_features))
+        bert_features = [x.transpose(0, 1) for x in bert_features]
 
         y_len = y.shape[1]
         y_emb = self.ar_audio_embedding(y)
@@ -582,12 +581,11 @@ class TorchProfiler:
     def three_step_schedule(step: int) -> ProfilerAction:
         if step == 0:
             return ProfilerAction.NONE
-        elif step == 1:
+        if step == 1:
             return ProfilerAction.RECORD
-        elif step == 2:
+        if step == 2:
             return ProfilerAction.RECORD_AND_SAVE
-        else:
-            return ProfilerAction.RECORD_AND_SAVE
+        return ProfilerAction.RECORD_AND_SAVE
 
     def start(self):
         if not self.debug:
@@ -618,11 +616,9 @@ class TorchProfiler:
                 on_trace_ready=self.profiler_callback,
             )
             return self.__profiler
-        else:
-            return nullcontext()
+        return nullcontext()
 
     def record(self, func_name: str):
         if self.debug:
             return torch.profiler.record_function(func_name)
-        else:
-            return nullcontext()
+        return nullcontext()

@@ -2,12 +2,12 @@
 # Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0)
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 
 class AFF(nn.Module):
     def __init__(self, channels=64, r=4):
-        super(AFF, self).__init__()
+        super().__init__()
         inter_channels = int(channels // r)
 
         self.local_att = nn.Sequential(

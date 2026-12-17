@@ -35,7 +35,7 @@ class BatchedOptimizer(Optimizer):
     """
 
     def __init__(self, params, defaults):
-        super(BatchedOptimizer, self).__init__(params, defaults)
+        super().__init__(params, defaults)
 
     @contextlib.contextmanager
     def batched_params(self, param_group, group_params_names):
@@ -84,7 +84,7 @@ class BatchedOptimizer(Optimizer):
         batches_names = [batches_names[batches_names_keys[idx]] for idx in sorted_idx]
         batches = [batches[batches_names_keys[idx]] for idx in sorted_idx]
 
-        stacked_params_dict = dict()
+        stacked_params_dict = {}
 
         # turn batches into a list, in deterministic order.
         # tuples will contain tuples of (stacked_param, state, stacked_params_names),
@@ -172,26 +172,26 @@ class ScaledAdam(BatchedOptimizer):
         assert parameters_names is not None, (
             "Please prepare parameters_names,which is a List[List[str]]. Each List[str] is for a groupand each str is for a parameter"
         )
-        defaults = dict(
-            lr=lr,
-            clipping_scale=clipping_scale,
-            betas=betas,
-            scalar_lr_scale=scalar_lr_scale,
-            eps=eps,
-            param_min_rms=param_min_rms,
-            param_max_rms=param_max_rms,
-            scalar_max=scalar_max,
-            size_update_period=size_update_period,
-            clipping_update_period=clipping_update_period,
-        )
+        defaults = {
+            "lr": lr,
+            "clipping_scale": clipping_scale,
+            "betas": betas,
+            "scalar_lr_scale": scalar_lr_scale,
+            "eps": eps,
+            "param_min_rms": param_min_rms,
+            "param_max_rms": param_max_rms,
+            "scalar_max": scalar_max,
+            "size_update_period": size_update_period,
+            "clipping_update_period": clipping_update_period,
+        }
 
-        super(ScaledAdam, self).__init__(params, defaults)
+        super().__init__(params, defaults)
         assert len(self.param_groups) == len(parameters_names)
         self.parameters_names = parameters_names
         self.show_dominant_parameters = show_dominant_parameters
 
     def __setstate__(self, state):
-        super(ScaledAdam, self).__setstate__(state)
+        super().__setstate__(state)
 
     @torch.no_grad()
     def step(self, closure=None):
@@ -205,8 +205,6 @@ class ScaledAdam(BatchedOptimizer):
         if closure is not None:
             with torch.enable_grad():
                 loss = closure()
-
-        batch = True
 
         for group, group_params_names in zip(self.param_groups, self.parameters_names):
             with self.batched_params(group["params"], group_params_names) as batches:
@@ -321,7 +319,7 @@ class ScaledAdam(BatchedOptimizer):
             # above.
             sorted_norms = first_state["model_norms"].sort()[0].to("cpu")
             quartiles = []
-            for n in range(0, 5):
+            for n in range(5):
                 index = min(
                     clipping_update_period - 1,
                     (clipping_update_period // 4) * n,
@@ -342,23 +340,22 @@ class ScaledAdam(BatchedOptimizer):
 
         if step < clipping_update_period:
             return 1.0  # We have not yet estimated a norm to clip to.
-        else:
-            try:
-                model_norm_threshold = first_state["model_norm_threshold"]
-            except KeyError:
-                logging.info(
-                    "Warning: model_norm_threshold not in state: possibly you changed config when restarting, adding clipping_scale option?"
-                )
-                return 1.0
-            ans = min(1.0, (model_norm_threshold / (tot_norm + 1.0e-20)).item())
-            if ans < 1.0:
-                first_state["num_clipped"] += 1
-            if ans < 0.1:
-                logging.warning(f"Scaling gradients by {ans}, model_norm_threshold={model_norm_threshold}")
-                if self.show_dominant_parameters:
-                    assert p.shape[0] == len(param_names)
-                    self._show_gradient_dominating_parameter(tuples, tot_sumsq)
-            return ans
+        try:
+            model_norm_threshold = first_state["model_norm_threshold"]
+        except KeyError:
+            logging.info(
+                "Warning: model_norm_threshold not in state: possibly you changed config when restarting, adding clipping_scale option?"
+            )
+            return 1.0
+        ans = min(1.0, (model_norm_threshold / (tot_norm + 1.0e-20)).item())
+        if ans < 1.0:
+            first_state["num_clipped"] += 1
+        if ans < 0.1:
+            logging.warning(f"Scaling gradients by {ans}, model_norm_threshold={model_norm_threshold}")
+            if self.show_dominant_parameters:
+                assert p.shape[0] == len(param_names)
+                self._show_gradient_dominating_parameter(tuples, tot_sumsq)
+        return ans
 
     def _show_gradient_dominating_parameter(self, tuples: List[Tuple[Tensor, dict, List[str]]], tot_sumsq: Tensor):
         """
@@ -399,14 +396,13 @@ class ScaledAdam(BatchedOptimizer):
             sum([value[0] for value in all_sumsq_orig.values()]).cpu(),
             torch.tensor(1.0),
         )
-        sorted_by_proportion = {
-            k: v
-            for k, v in sorted(
+        sorted_by_proportion = dict(
+            sorted(
                 all_sumsq_orig.items(),
                 key=lambda item: item[1][0],
                 reverse=True,
             )
-        }
+        )
         dominant_param_name = next(iter(sorted_by_proportion))
         (
             dominant_proportion,
@@ -433,7 +429,6 @@ class ScaledAdam(BatchedOptimizer):
                        as a batch)
                   state: state-dict for p, to look up the optimizer state
         """
-        lr = group["lr"]
         size_update_period = group["size_update_period"]
         beta1 = group["betas"][0]
 
@@ -495,7 +490,6 @@ class ScaledAdam(BatchedOptimizer):
         param_max_rms = group["param_max_rms"]
         eps = group["eps"]
         step = state["step"]
-        batch_size = p.shape[0]
 
         size_update_period = scale_grads.shape[0]
         # correct beta2 for the size update period: we will have
@@ -547,12 +541,11 @@ class ScaledAdam(BatchedOptimizer):
         beta1, beta2 = group["betas"]
         eps = group["eps"]
         param_min_rms = group["param_min_rms"]
-        step = state["step"]
 
         exp_avg_sq = state["exp_avg_sq"]
         exp_avg_sq.mul_(beta2).addcmul_(grad, grad, value=(1 - beta2))
 
-        this_step = state["step"] - (state["zero_step"] if "zero_step" in state else 0)
+        this_step = state["step"] - (state.get("zero_step", 0))
         bias_correction2 = 1 - beta2 ** (this_step + 1)
         if bias_correction2 < 0.99:
             # note: not in-place.

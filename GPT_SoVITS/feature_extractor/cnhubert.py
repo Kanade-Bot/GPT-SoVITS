@@ -1,5 +1,7 @@
-import torch
 import os
+
+import torch
+
 from tools.portable_runtime import prepare_transformers_flash_attention
 
 prepare_transformers_flash_attention()
@@ -12,13 +14,12 @@ import logging
 
 logging.getLogger("numba").setLevel(logging.WARNING)
 
-from transformers import (
-    Wav2Vec2FeatureExtractor,
-    HubertModel,
-)
-
 import utils
-import torch.nn as nn
+from torch import nn
+from transformers import (
+    HubertModel,
+    Wav2Vec2FeatureExtractor,
+)
 
 cnhubert_base_path = None
 
@@ -32,7 +33,9 @@ class CNHubert(nn.Module):
             ...
         else:
             raise FileNotFoundError(base_path)
-        self.model = HubertModel.from_pretrained(base_path, local_files_only=True)
+        # transformers>=5 默认按权重文件自身精度加载（这份底模存的是 fp16），先统一转成 fp32，
+        # 是否半精度由上层按 is_half 再 .half()
+        self.model = HubertModel.from_pretrained(base_path, local_files_only=True, dtype=torch.float32)
         self.feature_extractor = Wav2Vec2FeatureExtractor.from_pretrained(base_path, local_files_only=True)
 
     def forward(self, x):
@@ -104,7 +107,5 @@ if __name__ == "__main__":
     model = get_model()
     src_path = "/Users/Shared/原音频2.wav"
     wav_16k_tensor = utils.load_wav_to_torch_and_resample(src_path, 16000)
-    model = model
-    wav_16k_tensor = wav_16k_tensor
     feats = get_content(model, wav_16k_tensor)
     print(feats.shape)

@@ -6,15 +6,12 @@ Modified From https://github.com/labmlai/labml/blob/master/helpers/labml_helpers
 from typing import Any
 
 import torch.nn
-from torch.nn import (
-    functional as functional,
-    utils as utils,
-)
+from torch.nn import functional as functional
+from torch.nn import utils as utils
 from torch.nn.modules import *  # type: ignore # noqa: F403
 from torch.nn.parameter import (
     Parameter as Parameter,
 )
-
 
 Tensor = torch.Tensor
 

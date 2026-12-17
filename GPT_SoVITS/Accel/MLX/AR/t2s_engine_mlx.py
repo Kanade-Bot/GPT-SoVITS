@@ -14,18 +14,16 @@ import torch
 from rich.progress import BarColumn, Progress, TextColumn
 
 from ...logger import SpeedColumnToken, Timer, console, logger
-
 from .runner_mlx import ModelRunner
 from .structs_mlx import (
     T2SEngineProtocol,
     T2SRequest,
     T2SRequestHandle,
     T2SResult,
-    T2SSessionMLX as T2SSession,
     T2SStreamResponse,
 )
+from .structs_mlx import T2SSessionMLX as T2SSession
 from .t2s_model_abc_mlx import T2SDecoderABC
-
 
 timer = Timer("T2S Engine MLX")
 

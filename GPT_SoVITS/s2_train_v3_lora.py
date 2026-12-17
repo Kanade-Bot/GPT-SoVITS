@@ -29,8 +29,8 @@ from module import commons
 from module.data_utils import (
     DistributedBucketSampler,
     TextAudioSpeakerCollateV3,
-    TextAudioSpeakerLoaderV3,
     TextAudioSpeakerCollateV4,
+    TextAudioSpeakerLoaderV3,
     TextAudioSpeakerLoaderV4,
 )
 from module.models import (
@@ -134,13 +134,13 @@ def _run(rank, n_gpus, hps, use_ddp):
     )
     collate_fn = TextAudioSpeakerCollate()
     worker_count = 4
-    loader_kwargs = dict(
-        num_workers=worker_count,
-        shuffle=False,
-        pin_memory=torch.cuda.is_available(),
-        collate_fn=collate_fn,
-        batch_sampler=train_sampler,
-    )
+    loader_kwargs = {
+        "num_workers": worker_count,
+        "shuffle": False,
+        "pin_memory": torch.cuda.is_available(),
+        "collate_fn": collate_fn,
+        "batch_sampler": train_sampler,
+    }
     if worker_count > 0:
         loader_kwargs["persistent_workers"] = True
         loader_kwargs["prefetch_factor"] = 2
@@ -337,7 +337,7 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
             if global_step % hps.train.log_interval == 0:
                 lr = optim_g.param_groups[0]["lr"]
                 losses = [cfm_loss]
-                logger.info("Train Epoch: {} [{:.0f}%]".format(epoch, 100.0 * batch_idx / len(train_loader)))
+                logger.info(f"Train Epoch: {epoch} [{100.0 * batch_idx / len(train_loader):.0f}%]")
                 logger.info([x.item() for x in losses] + [global_step, lr])
 
                 scalar_dict = {"loss/g/total": loss_gen_all, "learning_rate": lr, "grad_norm_g": grad_norm_g}
@@ -355,7 +355,7 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
                 optim_g,
                 hps.train.learning_rate,
                 epoch,
-                os.path.join(save_root, "G_{}.pth".format(global_step)),
+                os.path.join(save_root, f"G_{global_step}.pth"),
             )
         else:
             utils.save_checkpoint(
@@ -363,7 +363,7 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
                 optim_g,
                 hps.train.learning_rate,
                 epoch,
-                os.path.join(save_root, "G_{}.pth".format(233333333333)),
+                os.path.join(save_root, f"G_{233333333333}.pth"),
             )
         if rank == 0 and hps.train.if_save_every_weights == True:
             if hasattr(net_g, "module"):
@@ -394,7 +394,7 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
             )
 
     if rank == 0:
-        logger.info("====> Epoch: {}".format(epoch))
+        logger.info(f"====> Epoch: {epoch}")
 
 
 if __name__ == "__main__":

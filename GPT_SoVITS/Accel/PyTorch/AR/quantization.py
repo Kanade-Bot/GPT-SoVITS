@@ -4,7 +4,6 @@ import torch
 
 from .. import nn
 
-
 Tensor = torch.Tensor
 
 
@@ -32,14 +31,16 @@ def fp8_linear_forward(cls: nn.Linear, input: Tensor):
             bias = cls.bias if cls.bias is not None else None
 
             o = torch._scaled_mm(
-                inn, cls.weight.t(), out_dtype=base_dtype, bias=bias, scale_a=scale_input, scale_b=scale_weight
+                inn,
+                cls.weight.t(),
+                out_dtype=base_dtype,
+                bias=bias,
+                scale_a=scale_input,
+                scale_b=scale_weight,
             )
 
             return o.reshape((-1, input_shape[1], cls.weight.shape[0]))
-        else:
-            raise
-    else:
-        raise
+        raise ValueError(f"fp8_linear_forward expects a 3-D input, got {tuple(input.shape)}")
 
 
 def convert_fp8_linear(

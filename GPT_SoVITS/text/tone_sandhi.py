@@ -11,12 +11,10 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from typing import List
-from typing import Tuple
+from typing import List, Tuple
 
 import jieba_fast as jieba
-from pypinyin import lazy_pinyin
-from pypinyin import Style
+from pypinyin import Style, lazy_pinyin
 
 
 class ToneSandhi:
@@ -503,29 +501,27 @@ class ToneSandhi:
             ):
                 finals[j] = finals[j][:-1] + "5"
         ge_idx = word.find("个")
-        if len(word) >= 1 and word[-1] in "吧呢哈啊呐噻嘛吖嗨呐哦哒额滴哩哟喽啰耶喔诶":
-            finals[-1] = finals[-1][:-1] + "5"
-        elif len(word) >= 1 and word[-1] in "的地得":
-            finals[-1] = finals[-1][:-1] + "5"
-        # e.g. 走了, 看着, 去过
-        elif len(word) == 1 and word in "了着过" and pos in {"ul", "uz", "ug"}:
-            finals[-1] = finals[-1][:-1] + "5"
-        elif len(word) > 1 and word[-1] in "们子" and pos in {"r", "n"} and word not in self.must_not_neural_tone_words:
-            finals[-1] = finals[-1][:-1] + "5"
-        # e.g. 桌上, 地下, 家里
-        elif len(word) > 1 and word[-1] in "上下里" and pos in {"s", "l", "f"}:
-            finals[-1] = finals[-1][:-1] + "5"
-        # e.g. 上来, 下去
-        elif len(word) > 1 and word[-1] in "来去" and word[-2] in "上下进出回过起开":
+        if (
+            (len(word) >= 1 and word[-1] in "吧呢哈啊呐噻嘛吖嗨呐哦哒额滴哩哟喽啰耶喔诶")
+            or (len(word) >= 1 and word[-1] in "的地得")
+            or (len(word) == 1 and word in "了着过" and pos in {"ul", "uz", "ug"})
+            or (
+                len(word) > 1
+                and word[-1] in "们子"
+                and pos in {"r", "n"}
+                and word not in self.must_not_neural_tone_words
+            )
+            or (len(word) > 1 and word[-1] in "上下里" and pos in {"s", "l", "f"})
+            or (len(word) > 1 and word[-1] in "来去" and word[-2] in "上下进出回过起开")
+        ):
             finals[-1] = finals[-1][:-1] + "5"
         # 个做量词
         elif (
             ge_idx >= 1 and (word[ge_idx - 1].isnumeric() or word[ge_idx - 1] in "几有两半多各整每做是")
         ) or word == "个":
             finals[ge_idx] = finals[ge_idx][:-1] + "5"
-        else:
-            if word in self.must_neural_tone_words or word[-2:] in self.must_neural_tone_words:
-                finals[-1] = finals[-1][:-1] + "5"
+        elif word in self.must_neural_tone_words or word[-2:] in self.must_neural_tone_words:
+            finals[-1] = finals[-1][:-1] + "5"
 
         word_list = self._split_word(word)
         finals_list = [finals[: len(word_list[0])], finals[len(word_list[0]) :]]
@@ -549,10 +545,10 @@ class ToneSandhi:
 
     def _yi_sandhi(self, word: str, finals: List[str]) -> List[str]:
         # "一" in number sequences, e.g. 一零零, 二一零
-        if word.find("一") != -1 and all([item.isnumeric() for item in word if item != "一"]):
+        if word.find("一") != -1 and all(item.isnumeric() for item in word if item != "一"):
             return finals
         # "一" between reduplication words shold be yi5, e.g. 看一看
-        elif len(word) == 3 and word[1] == "一" and word[0] == word[-1]:
+        if len(word) == 3 and word[1] == "一" and word[0] == word[-1]:
             finals[1] = finals[1][:-1] + "5"
         # when "一" is ordinal word, it should be yi1
         elif word.startswith("第一"):
@@ -564,10 +560,9 @@ class ToneSandhi:
                     if finals[i + 1][-1] == "4":
                         finals[i] = finals[i][:-1] + "2"
                     # "一" before non-tone4 should be yi4, e.g. 一天
-                    else:
-                        # "一" 后面如果是标点，还读一声
-                        if word[i + 1] not in self.punc:
-                            finals[i] = finals[i][:-1] + "4"
+                    # "一" 后面如果是标点，还读一声
+                    elif word[i + 1] not in self.punc:
+                        finals[i] = finals[i][:-1] + "4"
         return finals
 
     def _split_word(self, word: str) -> List[str]:
@@ -602,12 +597,12 @@ class ToneSandhi:
                     for i, sub in enumerate(finals_list):
                         # e.g. 所有/人
                         if self._all_tone_three(sub) and len(sub) == 2:
-                            finals_list[i][0] = finals_list[i][0][:-1] + "2"
+                            finals_list[i][0] = sub[0][:-1] + "2"
                         # e.g. 好/喜欢
                         elif (
                             i == 1
                             and not self._all_tone_three(sub)
-                            and finals_list[i][0][-1] == "3"
+                            and sub[0][-1] == "3"
                             and finals_list[0][-1][-1] == "3"
                         ):
                             finals_list[0][-1] = finals_list[0][-1][:-1] + "2"

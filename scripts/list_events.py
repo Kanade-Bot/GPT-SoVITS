@@ -13,9 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = (
-    Path(__file__).resolve().parent.parent / "local"
-)  # 数据/素材根目录（仓库根下 local/，已被 .gitignore 忽略）
+ROOT = Path(__file__).resolve().parent.parent / "local"  # 数据/素材根目录（仓库根下 local/，已被 .gitignore 忽略）
 
 
 def main() -> None:
@@ -29,9 +27,7 @@ def main() -> None:
         if years and year not in years:
             continue
         outline = ev.get("outline", "").replace("\r", "").replace("\n", " ")
-        rows.append(
-            (ev["eventId"], year, len(ev["eventStoryEpisodes"]), ev["assetbundleName"], outline)
-        )
+        rows.append((ev["eventId"], year, len(ev["eventStoryEpisodes"]), ev["assetbundleName"], outline))
 
     print(f"{'eventId':>7} {'年份':>4} {'话数':>4}  assetbundleName / 概要")
     for eid, year, n, bundle, outline in rows:

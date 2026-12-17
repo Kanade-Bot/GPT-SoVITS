@@ -1,12 +1,12 @@
 import re
 from typing import Callable
 
-punctuation = set(["!", "?", "…", ",", ".", "-", " "])
-METHODS = dict()
+punctuation = {"!", "?", "…", ",", ".", "-", " "}
+METHODS = {}
 
 
 def get_method(name: str) -> Callable:
-    method = METHODS.get(name, None)
+    method = METHODS.get(name)
     if method is None:
         raise ValueError(f"Method {name} not found")
     return method
@@ -91,8 +91,7 @@ def split(todo_text):
 def cut0(inp):
     if not set(inp).issubset(punctuation):
         return inp
-    else:
-        return "\n"
+    return "\n"
 
 
 # 凑四句一切
@@ -162,7 +161,7 @@ def cut4(inp):
 @register_method("cut5")
 def cut5(inp):
     inp = inp.strip("\n")
-    punds = {",", ".", ";", "?", "!", "、", "，", "。", "？", "！", ";", "：", "…"}
+    punds = {",", ".", ";", "?", "!", "、", "，", "。", "？", "！", "：", "…"}
     mergeitems = []
     items = []
 

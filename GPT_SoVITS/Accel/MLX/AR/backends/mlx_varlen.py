@@ -11,7 +11,6 @@ from ..t2s_model_abc_mlx import (
     TransformerDecoderABC,
 )
 
-
 Array = mx.array
 
 
@@ -25,13 +24,13 @@ class Attention(AttentionABC):
 
         q, k, v = self.in_proj(x).split(3, axis=-1)
 
-        q, k, v = map(lambda x: x.reshape(bsz, seqlen, self.n_head, self.head_dim), (q, k, v))
+        q, k, v = (x.reshape(bsz, seqlen, self.n_head, self.head_dim) for x in (q, k, v))
 
-        q, k, v = map(lambda x: x.swapaxes(1, 2), (q, k, v))
+        q, k, v = (x.swapaxes(1, 2) for x in (q, k, v))
 
         kv_cache = self.kv_class.update_cache(input_pos, k, v, kv_cache)
 
-        q, k, v = map(lambda x: x[..., :max_idx, :], (q, *kv_cache))
+        q, k, v = (x[..., :max_idx, :] for x in (q, *kv_cache))
 
         mask = attn_mask[..., :max_idx]
 

@@ -21,7 +21,7 @@ from vr import AudioPre, AudioPreDeEcho
 weight_uvr5_root = "tools/uvr5/uvr5_weights"
 uvr5_names = []
 for name in os.listdir(weight_uvr5_root):
-    if name.endswith(".pth") or name.endswith(".ckpt") or "onnx" in name:
+    if name.endswith((".pth", ".ckpt")) or "onnx" in name:
         uvr5_names.append(name.replace(".pth", "").replace(".ckpt", ""))
 
 device = sys.argv[1]

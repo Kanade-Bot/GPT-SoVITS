@@ -1,14 +1,13 @@
 """Select optional AR acceleration for the requested device and precision."""
 
-from functools import lru_cache
-from importlib import import_module
 import logging
 import os
-from pathlib import Path
 import sys
+from functools import lru_cache
+from importlib import import_module
+from pathlib import Path
 
 import torch
-
 
 _logger = logging.getLogger(__name__)
 _DLL_HANDLES = []
@@ -80,6 +79,7 @@ def create_acceleration(
         return None
     try:
         from GPT_SoVITS.Accel.adapter import AccelInference
+
         import_module("GPT_SoVITS.Accel.PyTorch.AR.backends." + backend)
     except (ImportError, OSError, RuntimeError) as exc:
         _logger.warning("AR acceleration is unavailable; using ordinary inference: %s", exc)

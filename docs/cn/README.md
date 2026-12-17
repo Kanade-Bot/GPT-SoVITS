@@ -73,7 +73,7 @@
 **中国地区的用户可以[在此处下载整合包](https://www.yuque.com/baicaigongchang1145haoyuangong/ib3g1e/dkxgpiy9zb96hob4#KTvnO).**
 
 ```pwsh
-conda create -n GPTSoVits python=3.10
+conda create -n GPTSoVits python=3.12
 conda activate GPTSoVits
 pwsh -F install.ps1 --Device <CU126|CU128|CPU> --Source <HF|HF-Mirror|ModelScope> [--DownloadUVR5]
 ```
@@ -81,9 +81,9 @@ pwsh -F install.ps1 --Device <CU126|CU128|CPU> --Source <HF|HF-Mirror|ModelScope
 ### Linux
 
 ```bash
-conda create -n GPTSoVits python=3.10
+conda create -n GPTSoVits python=3.12
 conda activate GPTSoVits
-bash install.sh --device <CU126|CU128|ROCM|CPU> --source <HF|HF-Mirror|ModelScope> [--download-uvr5]
+bash install.sh --device <CU126|CU128|CPU> --source <HF|HF-Mirror|ModelScope> [--download-uvr5]
 ```
 
 ### macOS
@@ -93,7 +93,7 @@ bash install.sh --device <CU126|CU128|ROCM|CPU> --source <HF|HF-Mirror|ModelScop
 运行以下的命令来安装本项目:
 
 ```bash
-conda create -n GPTSoVits python=3.10
+conda create -n GPTSoVits python=3.12
 conda activate GPTSoVits
 bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--download-uvr5]
 ```
@@ -103,11 +103,16 @@ bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--downloa
 #### 安装依赖
 
 ```bash
-conda create -n GPTSoVits python=3.10
-conda activate GPTSoVits
-
-pip install -r extra-req.txt --no-deps
-pip install -r requirements.txt
+# Dependencies are declared in pyproject.toml and pinned in uv.lock.
+# Install uv first: https://docs.astral.sh/uv/getting-started/installation/
+# Then sync exactly ONE device group into .venv/ (Python 3.11 or 3.12, 3.12 recommended):
+uv sync --group cpu     # CPU only (Linux / macOS / Windows)
+uv sync --group cu132   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
+uv sync --group cu126   # NVIDIA GPU, drivers that only support CUDA 12.x
+uv sync --group cu128   # NVIDIA GPU, legacy option (PyTorch 2.11)
+# Everything runs through that environment, e.g.
+.venv/bin/python webui.py        # Linux / macOS
+.venv/Scripts/python webui.py    # Windows
 ```
 
 #### 安装 FFmpeg

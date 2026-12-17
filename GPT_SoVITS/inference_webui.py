@@ -6,27 +6,31 @@
 全部按英文识别
 全部按日文识别
 """
+
 from tools.portable_runtime import activate as activate_portable_runtime
 
 activate_portable_runtime(change_cwd=True)
 
-import psutil
 import os
+
+import psutil
+
 
 def set_high_priority():
     """把当前 Python 进程设为 HIGH_PRIORITY_CLASS"""
     if os.name != "nt":
-        return # 仅 Windows 有效
+        return  # 仅 Windows 有效
     p = psutil.Process(os.getpid())
     try:
         p.nice(psutil.HIGH_PRIORITY_CLASS)
         print("已将进程优先级设为 High")
     except psutil.AccessDenied:
         print("权限不足，无法修改优先级（请用管理员运行）")
+
+
 set_high_priority()
 import json
 import logging
-import os
 import re
 import sys
 import traceback
@@ -59,7 +63,7 @@ else:
     with open("./weight.json", "w", encoding="utf-8") as file:
         json.dump({"GPT": {}, "SoVITS": {}}, file)
 
-with open("./weight.json", "r", encoding="utf-8") as file:
+with open("./weight.json", encoding="utf-8") as file:
     weight_data = file.read()
     weight_data = json.loads(weight_data)
     gpt_path = os.environ.get("gpt_path", weight_data.get("GPT", {}).get(version, GPT_names[-1]))
@@ -80,7 +84,7 @@ with open("./weight.json", "r", encoding="utf-8") as file:
 
 cnhubert_base_path = os.environ.get("cnhubert_base_path", "GPT_SoVITS/pretrained_models/chinese-hubert-base")
 bert_path = os.environ.get("bert_path", "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large")
-infer_ttswebui = os.environ.get("infer_ttswebui", 9872)
+infer_ttswebui = os.environ.get("infer_ttswebui", "9872")
 infer_ttswebui = int(infer_ttswebui)
 is_share = os.environ.get("is_share", "False")
 is_share = eval(is_share)
@@ -88,9 +92,8 @@ if "_CUDA_VISIBLE_DEVICES" in os.environ:
     os.environ["CUDA_VISIBLE_DEVICES"] = os.environ["_CUDA_VISIBLE_DEVICES"]
 is_half = eval(os.environ.get("is_half", "True")) and torch.cuda.is_available()
 # is_half=False
-punctuation = set(["!", "?", "…", ",", ".", "-", " "])
+punctuation = {"!", "?", "…", ",", ".", "-", " "}
 import gradio as gr
-import librosa
 import numpy as np
 from feature_extractor import cnhubert
 from transformers import AutoModelForMaskedLM, AutoTokenizer
@@ -99,9 +102,10 @@ cnhubert.cnhubert_base_path = cnhubert_base_path
 
 import random
 
-from tools.acceleration import create_acceleration, cuda_graph_available, flash_attention_available
 from module.models import CFM, Generator, SynthesizerTrn, SynthesizerTrnV3
 from module.models_v5 import V5_VERSIONS
+
+from tools.acceleration import create_acceleration, cuda_graph_available, flash_attention_available
 
 
 def set_seed(seed):
@@ -167,7 +171,7 @@ dict_language_v2 = {
 dict_language = dict_language_v1 if version == "v1" else dict_language_v2
 
 tokenizer = AutoTokenizer.from_pretrained(bert_path)
-bert_model = AutoModelForMaskedLM.from_pretrained(bert_path)
+bert_model = AutoModelForMaskedLM.from_pretrained(bert_path, dtype=torch.float32)
 if is_half == True:
     bert_model = bert_model.half().to(device)
 else:
@@ -208,7 +212,7 @@ class DictToAttrRecursive(dict):
     def __setattr__(self, key, value):
         if isinstance(value, dict):
             value = DictToAttrRecursive(value)
-        super(DictToAttrRecursive, self).__setitem__(key, value)
+        super().__setitem__(key, value)
         super().__setattr__(key, value)
 
     def __delattr__(self, item):
@@ -263,7 +267,10 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
             prompt_text_update = {"__type__": "update", "value": ""}
             prompt_language_update = {"__type__": "update", "value": i18n("中文")}
         if text_language in list(dict_language.keys()):
-            text_update, text_language_update = {"__type__": "update"}, {"__type__": "update", "value": text_language}
+            text_update, text_language_update = (
+                {"__type__": "update"},
+                {"__type__": "update", "value": text_language},
+            )
         else:
             text_update = {"__type__": "update", "value": ""}
             text_language_update = {"__type__": "update", "value": i18n("中文")}
@@ -287,8 +294,8 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
                 "choices": [4, 8, 16, 32],
             },
             {"__type__": "update", "visible": visible_inp_refs},
-            {"__type__": "update", "value": False, "interactive": True if model_version not in v3v4set else False},
-            {"__type__": "update", "visible": True if model_version == "v3" else False},
+            {"__type__": "update", "value": False, "interactive": model_version not in v3v4set},
+            {"__type__": "update", "visible": model_version == "v3"},
             {"__type__": "update", "value": i18n("模型加载中，请等待"), "interactive": False},
             {"__type__": "update", "visible": False, "value": 0.0, "interactive": False},
         )
@@ -335,7 +342,10 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
         vq_model = vq_model.to(device)
     vq_model.eval()
     if if_lora_v3 == False:
-        print("loading sovits_%s" % model_version, vq_model.load_state_dict(dict_s2["weight"], strict=False))
+        print(
+            "loading sovits_%s" % model_version,
+            vq_model.load_state_dict(dict_s2["weight"], strict=False),
+        )
     else:
         print(
             "loading sovits_%spretrained_G" % model_version,
@@ -373,8 +383,8 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
             "choices": [4, 8, 16, 32],
         },
         {"__type__": "update", "visible": visible_inp_refs},
-        {"__type__": "update", "value": False, "interactive": True if model_version not in v3v4set else False},
-        {"__type__": "update", "visible": True if model_version == "v3" else False},
+        {"__type__": "update", "value": False, "interactive": model_version not in v3v4set},
+        {"__type__": "update", "visible": model_version == "v3"},
         {"__type__": "update", "value": i18n("合成语音"), "interactive": True},
         {"__type__": "update", "visible": False, "value": 0.0, "interactive": False},
     )
@@ -537,6 +547,7 @@ def _resampy_gpu_filter(sr0, sr1, device):
     key = "%s-%s-%s" % (sr0, sr1, str(device))
     if key not in resampy_filter_cache:
         import resampy
+
         interp_win, precision, rolloff = resampy.filters.get_filter("kaiser_best")
         interp_win = torch.from_numpy(interp_win.astype(np.float32)).to(device)
         interp_delta = torch.diff(interp_win, append=interp_win[-1:])
@@ -563,7 +574,7 @@ def resample(audio_tensor, sr0, sr1, device, match_librosa=False):
         chunk = 4096
         max_taps = (nwin + index_step - 1) // index_step
         for begin in range(0, n_out, chunk):
-            t = t_all[begin:begin + chunk]
+            t = t_all[begin : begin + chunk]
             n = torch.floor(t).long()
             frac = scale * (t - n.to(t.dtype))
             index_frac = frac * num_table
@@ -589,10 +600,9 @@ def resample(audio_tensor, sr0, sr1, device, match_librosa=False):
             rw = interp_win[ri_safe] + eta.view(-1, 1) * interp_delta[ri_safe]
             right_idx = (n.view(-1, 1) + ii + 1).clamp(0, n_orig - 1)
             right = (rw * rm).to(audio_tensor.dtype)
-            out[:, begin:begin + t.numel()] = (
-                (lv * left.unsqueeze(0)).sum(-1)
-                + (audio_tensor[:, right_idx] * right.unsqueeze(0)).sum(-1)
-            )
+            out[:, begin : begin + t.numel()] = (lv * left.unsqueeze(0)).sum(-1) + (
+                audio_tensor[:, right_idx] * right.unsqueeze(0)
+            ).sum(-1)
         return out
     global resample_transform_dict
     key = "%s-%s-%s" % (sr0, sr1, str(device))
@@ -692,29 +702,26 @@ def get_first(text):
     return text
 
 
-from text import chinese
-
-
 def get_phones_and_bert(text, language, version, final=False):
-    text = re.sub(r' {2,}', ' ', text)
+    text = re.sub(r" {2,}", " ", text)
     textlist = []
     langlist = []
     if language == "all_zh":
-        for tmp in LangSegmenter.getTexts(text,"zh"):
+        for tmp in LangSegmenter.getTexts(text, "zh"):
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "all_yue":
-        for tmp in LangSegmenter.getTexts(text,"zh"):
+        for tmp in LangSegmenter.getTexts(text, "zh"):
             if tmp["lang"] == "zh":
                 tmp["lang"] = "yue"
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "all_ja":
-        for tmp in LangSegmenter.getTexts(text,"ja"):
+        for tmp in LangSegmenter.getTexts(text, "ja"):
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "all_ko":
-        for tmp in LangSegmenter.getTexts(text,"ko"):
+        for tmp in LangSegmenter.getTexts(text, "ko"):
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "en":
@@ -780,29 +787,25 @@ def denorm_spec(x):
 
 mel_fn = lambda x: mel_spectrogram_torch(
     x,
-    **{
-        "n_fft": 1024,
-        "win_size": 1024,
-        "hop_size": 256,
-        "num_mels": 100,
-        "sampling_rate": 24000,
-        "fmin": 0,
-        "fmax": None,
-        "center": False,
-    },
+    n_fft=1024,
+    win_size=1024,
+    hop_size=256,
+    num_mels=100,
+    sampling_rate=24000,
+    fmin=0,
+    fmax=None,
+    center=False,
 )
 mel_fn_v4 = lambda x: mel_spectrogram_torch(
     x,
-    **{
-        "n_fft": 1280,
-        "win_size": 1280,
-        "hop_size": 320,
-        "num_mels": 100,
-        "sampling_rate": 32000,
-        "fmin": 0,
-        "fmax": None,
-        "center": False,
-    },
+    n_fft=1280,
+    win_size=1280,
+    hop_size=320,
+    num_mels=100,
+    sampling_rate=32000,
+    fmin=0,
+    fmax=None,
+    center=False,
 )
 
 
@@ -846,8 +849,13 @@ cache = {}
 
 # cache-dit (DBCache) for the DiT sampler: off by default. The UI writes here, get_tts_wav
 # reads it; the GSV_DBCACHE* environment variables work as well.
-CACHE_DIT = {"cache_dit": "off", "dbcache_fn": None, "dbcache_threshold": 0.02,
-             "dbcache_warmup": 8, "dbcache_downsample": 4}
+CACHE_DIT = {
+    "cache_dit": "off",
+    "dbcache_fn": None,
+    "dbcache_threshold": 0.02,
+    "dbcache_warmup": 8,
+    "dbcache_downsample": 4,
+}
 
 
 def update_cache_dit(mode, fn, thr, warmup, ds):
@@ -865,8 +873,11 @@ def apply_cache_dit(vq_model, sample_steps, params=None):
         return None
     from module.cache_dit import config_from_params
 
-    cfg = config_from_params(dict(params if params is not None else CACHE_DIT),
-                             int(sample_steps), getattr(cfm, "cache_depth", 0) or None)
+    cfg = config_from_params(
+        dict(params if params is not None else CACHE_DIT),
+        int(sample_steps),
+        getattr(cfm, "cache_depth", 0) or None,
+    )
     if cfg.enabled and str(getattr(vq_model, "version", "")) == "v5turbo" and not cfg.force:
         cfg.fn = 0  # 4-step turbo: no gain and unstable quality, keep it off
     cfm.set_dbcache(cfg)
@@ -1014,9 +1025,7 @@ def get_tts_wav(
                 use_cuda_graph=use_cuda_graph,
                 use_flash_attention=use_flash_attention,
             )
-        use_accel = t2s_model_cudagraph is not None and t2s_model_cudagraph.prepare(
-            use_cuda_graph, use_flash_attention
-        )
+        use_accel = t2s_model_cudagraph is not None and t2s_model_cudagraph.prepare(use_cuda_graph, use_flash_attention)
         with torch.no_grad():
             if use_accel:
                 for i_text, _, phones, bert in pending_texts:
@@ -1034,7 +1043,7 @@ def get_tts_wav(
                         early_stop_num=hz * max_sec,
                         repetition_penalty=1.35,
                     )
-                    cache[i_text] = tokens[0][:token_lengths[0]].reshape(1, 1, -1).clone()
+                    cache[i_text] = tokens[0][: token_lengths[0]].reshape(1, 1, -1).clone()
             else:
                 for i_text, _, phones, bert in pending_texts:
                     pred_semantic, idx = t2s_model.model.infer_panel(
@@ -1080,11 +1089,18 @@ def get_tts_wav(
                     sv_emb = [sv_cn_model.compute_embedding3(audio_tensor)]
             if is_v2pro:
                 audio = vq_model.decode(
-                    pred_semantic, torch.LongTensor(phones2).to(device).unsqueeze(0), refers, speed=speed, sv_emb=sv_emb
+                    pred_semantic,
+                    torch.LongTensor(phones2).to(device).unsqueeze(0),
+                    refers,
+                    speed=speed,
+                    sv_emb=sv_emb,
                 )[0][0]
             else:
                 audio = vq_model.decode(
-                    pred_semantic, torch.LongTensor(phones2).to(device).unsqueeze(0), refers, speed=speed
+                    pred_semantic,
+                    torch.LongTensor(phones2).to(device).unsqueeze(0),
+                    refers,
+                    speed=speed,
                 )[0][0]
         else:
             refer, audio_tensor = get_spepc(hps, ref_wav_path, dtype, device)
@@ -1122,8 +1138,13 @@ def get_tts_wav(
                 idx += chunk_len
                 fea = torch.cat([fea_ref, fea_todo_chunk], 2).transpose(2, 1)
                 cfm_res = CFM.inference(
-                    vq_model.cfm, fea, torch.LongTensor([fea.size(1)]).to(fea.device), mel2, sample_steps,
-                    temperature=1.0, inference_cfg_rate=0,
+                    vq_model.cfm,
+                    fea,
+                    torch.LongTensor([fea.size(1)]).to(fea.device),
+                    mel2,
+                    sample_steps,
+                    temperature=1.0,
+                    inference_cfg_rate=0,
                 )
                 cfm_res = cfm_res[:, :, mel2.shape[2] :]
                 mel2 = cfm_res[:, :, -T_min:]
@@ -1134,9 +1155,8 @@ def get_tts_wav(
             if model_version == "v3":
                 if bigvgan_model == None:
                     init_bigvgan()
-            else:  # v4
-                if hifigan_model is None or hifigan_version != "v4":
-                    init_hifigan()
+            elif hifigan_model is None or hifigan_version != "v4":
+                init_hifigan()
             vocoder_model = bigvgan_model if model_version == "v3" else hifigan_model
             with torch.inference_mode():
                 wav_gen = vocoder_model(cfm_res)
@@ -1243,7 +1263,7 @@ def cut4(inp):
 # contributed by https://github.com/AI-Hobbyist/GPT-SoVITS/blob/main/GPT_SoVITS/inference_webui.py
 def cut5(inp):
     inp = inp.strip("\n")
-    punds = {",", ".", ";", "?", "!", "、", "，", "。", "？", "！", ";", "：", "…"}
+    punds = {",", ".", ";", "?", "!", "、", "，", "。", "？", "！", "：", "…"}
     mergeitems = []
     items = []
 
@@ -1267,7 +1287,7 @@ def cut5(inp):
 
 def custom_sort_key(s):
     # 使用正则表达式提取字符串中的数字部分和非数字部分
-    parts = re.split("(\d+)", s)
+    parts = re.split(r"(\d+)", s)
     # 将数字部分转换为整数，非数字部分保持不变
     parts = [int(part) if part.isdigit() else part for part in parts]
     return parts
@@ -1318,7 +1338,10 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             SoVITS_dropdown = gr.Dropdown(
                 label=i18n("SoVITS模型列表"),
                 choices=sorted(SoVITS_names, key=custom_sort_key),
-                value=next((name for name, path in name2sovits_path.items() if path == sovits_path), sovits_path),
+                value=next(
+                    (name for name, path in name2sovits_path.items() if path == sovits_path),
+                    sovits_path,
+                ),
                 interactive=True,
                 scale=14,
             )
@@ -1332,7 +1355,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     label=i18n("开启无参考文本模式。不填参考文本亦相当于开启。")
                     + i18n("v3、v4、v5 均不支持无参考文本模式，请填写参考文本！"),
                     value=False,
-                    interactive=True if model_version not in v3v4set else False,
+                    interactive=model_version not in v3v4set,
                     show_label=True,
                     scale=1,
                 )
@@ -1349,12 +1372,18 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     prompt_language = gr.Dropdown(
                         label=i18n("参考音频的语种"),
                         choices=list(dict_language.keys()),
-                        value=i18n("中文"), scale=1,
+                        value=i18n("中文"),
+                        scale=1,
                     )
                     cfg_rate = gr.Slider(
-                        minimum=0, maximum=2, step=0.05,
-                        value=0.0, label="CFG",
-                        visible=False, interactive=False, scale=1,
+                        minimum=0,
+                        maximum=2,
+                        step=0.05,
+                        value=0.0,
+                        label="CFG",
+                        visible=False,
+                        interactive=False,
+                        scale=1,
                     )
                 inp_refs = (
                     gr.File(
@@ -1392,27 +1421,42 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                         cache_dit_mode = gr.Dropdown(
                             label=i18n("cache-dit"),
                             choices=["off", "auto", "f4", "f8", "f16"],
-                            value="off", scale=2,
+                            value="off",
+                            scale=2,
                         )
                         dbcache_fn = gr.Number(label="fn", value=-1, precision=0, scale=1)
                         dbcache_threshold = gr.Number(label="thr", value=0.02, scale=1)
                         dbcache_warmup = gr.Number(label="warmup", value=8, precision=0, scale=1)
                         dbcache_downsample = gr.Number(label="ds", value=4, precision=0, scale=1)
-                    gr.Markdown(i18n("DBCache：只算前 fn 个 block，残差变化小于 thr 时跳过中间 block。"
-                                     "fn=-1 表示跟随模式（auto = 步数>=16 时 F8）。4 步的 v5turbo 不支持。"))
-                    for _cd in (cache_dit_mode, dbcache_fn, dbcache_threshold,
-                                dbcache_warmup, dbcache_downsample):
+                    gr.Markdown(
+                        i18n(
+                            "DBCache：只算前 fn 个 block，残差变化小于 thr 时跳过中间 block。"
+                            "fn=-1 表示跟随模式（auto = 步数>=16 时 F8）。4 步的 v5turbo 不支持。"
+                        )
+                    )
+                    for _cd in (
+                        cache_dit_mode,
+                        dbcache_fn,
+                        dbcache_threshold,
+                        dbcache_warmup,
+                        dbcache_downsample,
+                    ):
                         _cd.change(
                             update_cache_dit,
-                            [cache_dit_mode, dbcache_fn, dbcache_threshold,
-                             dbcache_warmup, dbcache_downsample],
+                            [
+                                cache_dit_mode,
+                                dbcache_fn,
+                                dbcache_threshold,
+                                dbcache_warmup,
+                                dbcache_downsample,
+                            ],
                         )
                 if_sr_Checkbox = gr.Checkbox(
                     label=i18n("v3输出如果觉得闷可以试试开超分"),
                     value=False,
                     interactive=True,
                     show_label=True,
-                    visible=False if model_version != "v3" else True,
+                    visible=not model_version != "v3",
                 )
         gr.Markdown(html_center(i18n("*请填写需要合成的目标文本和语种模式"), "h3"))
         with gr.Row():
@@ -1449,7 +1493,13 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                 )
                 with gr.Row():
                     speed = gr.Slider(
-                        minimum=0.6, maximum=1.65, step=0.05, label=i18n("语速"), value=1, interactive=True, scale=1
+                        minimum=0.6,
+                        maximum=1.65,
+                        step=0.05,
+                        label=i18n("语速"),
+                        value=1,
+                        interactive=True,
+                        scale=1,
                     )
                     pause_second_slider = gr.Slider(
                         minimum=0.1,
@@ -1462,13 +1512,31 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     )
                 gr.Markdown(html_center(i18n("GPT采样参数(无参考文本时不要太低。不懂就用默认)：")))
                 top_k = gr.Slider(
-                    minimum=1, maximum=100, step=1, label=i18n("top_k"), value=15, interactive=True, scale=1
+                    minimum=1,
+                    maximum=100,
+                    step=1,
+                    label=i18n("top_k"),
+                    value=15,
+                    interactive=True,
+                    scale=1,
                 )
                 top_p = gr.Slider(
-                    minimum=0, maximum=1, step=0.05, label=i18n("top_p"), value=1, interactive=True, scale=1
+                    minimum=0,
+                    maximum=1,
+                    step=0.05,
+                    label=i18n("top_p"),
+                    value=1,
+                    interactive=True,
+                    scale=1,
                 )
                 temperature = gr.Slider(
-                    minimum=0, maximum=1, step=0.05, label=i18n("temperature"), value=1, interactive=True, scale=1
+                    minimum=0,
+                    maximum=1,
+                    step=0.05,
+                    label=i18n("temperature"),
+                    value=1,
+                    interactive=True,
+                    scale=1,
                 )
             # with gr.Column():
             #     gr.Markdown(value=i18n("手工调整音素。当音素框不为空时使用手工音素输入推理，无视目标文本框。"))

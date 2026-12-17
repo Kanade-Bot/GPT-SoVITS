@@ -1,10 +1,10 @@
 # by https://github.com/Cosmo-klara
 
-from __future__ import print_function
 
 import re
-import inflect
 import unicodedata
+
+import inflect
 
 # 后缀计量单位替换表
 measurement_map = {
@@ -94,8 +94,7 @@ def _expand_time(m):
 
     if minutes == 0:
         return f"{hour_word} o'clock {period}"
-    else:
-        return f"{hour_word} {minute_word} {period}"
+    return f"{hour_word} {minute_word} {period}"
 
 
 def _expand_measurement(m):
@@ -128,14 +127,13 @@ def _expand_pounds(m):
         pound_unit = "pound" if pounds == 1 else "pounds"
         penny_unit = "penny" if pence == 1 else "pence"
         return "%s %s and %s %s" % (pounds, pound_unit, pence, penny_unit)
-    elif pounds:
+    if pounds:
         pound_unit = "pound" if pounds == 1 else "pounds"
         return "%s %s" % (pounds, pound_unit)
-    elif pence:
+    if pence:
         penny_unit = "penny" if pence == 1 else "pence"
         return "%s %s" % (pence, penny_unit)
-    else:
-        return "zero pounds"
+    return "zero pounds"
 
 
 def _expand_dollars(m):
@@ -155,14 +153,13 @@ def _expand_dollars(m):
         dollar_unit = "dollar" if dollars == 1 else "dollars"
         cent_unit = "cent" if cents == 1 else "cents"
         return "%s %s and %s %s" % (dollars, dollar_unit, cents, cent_unit)
-    elif dollars:
+    if dollars:
         dollar_unit = "dollar" if dollars == 1 else "dollars"
         return "%s %s" % (dollars, dollar_unit)
-    elif cents:
+    if cents:
         cent_unit = "cent" if cents == 1 else "cents"
         return "%s %s" % (cents, cent_unit)
-    else:
-        return "zero dollars"
+    return "zero dollars"
 
 
 # 小数的处理
@@ -228,14 +225,12 @@ def _expand_number(m):
     if num > 1000 and num < 3000:
         if num == 2000:
             return "two thousand"
-        elif num > 2000 and num < 2010:
+        if num > 2000 and num < 2010:
             return "two thousand " + _inflect.number_to_words(num % 100)
-        elif num % 100 == 0:
+        if num % 100 == 0:
             return _inflect.number_to_words(num // 100) + " hundred"
-        else:
-            return _inflect.number_to_words(num, andword="", zero="oh", group=2).replace(", ", " ")
-    else:
-        return _inflect.number_to_words(num, andword="")
+        return _inflect.number_to_words(num, andword="", zero="oh", group=2).replace(", ", " ")
+    return _inflect.number_to_words(num, andword="")
 
 
 # 加减乘除
@@ -277,7 +272,6 @@ def replace_negative_num(match) -> str:
     return result
 
 
-
 def normalize(text):
     """
     !!! 所有的处理都需要正确的输入 !!!
@@ -309,7 +303,7 @@ def normalize(text):
     )  # Strip accents
 
     text = re.sub("%", " percent", text)
-    text = re.sub("[^ A-Za-z'.,?!\-]", "", text)
+    text = re.sub(r"[^ A-Za-z'.,?!\-]", "", text)
     text = re.sub(r"(?i)i\.e\.", "that is", text)
     text = re.sub(r"(?i)e\.g\.", "for example", text)
     # 增加纯大写单词拆分

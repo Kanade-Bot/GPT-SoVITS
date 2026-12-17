@@ -11,10 +11,8 @@ from torch.export import Dim
 from torch.nn import functional as F
 
 from ...logger import logger
-
 from .. import nn
 from .t2s_model_abc import AttentionABC, FeedForward, T2SDecoderABC, TransformerBlockABC, TransformerDecoderABC
-
 
 Tensor = torch.Tensor
 
@@ -85,11 +83,11 @@ class AttentionONNX(AttentionABC):
 
         q, k, v = self.in_proj(x.unsqueeze(0)).chunk(3, dim=-1)
 
-        q, k, v = map(lambda x: x.contiguous().view(bsz, seqlen, self.n_head, self.head_dim), (q, k, v))
+        q, k, v = (x.contiguous().view(bsz, seqlen, self.n_head, self.head_dim) for x in (q, k, v))
 
         KVCacheONNX.prefill_kv(k, v, kv_cache)
 
-        q, k, v = map(lambda x: x.transpose(1, 2), (q, k, v))
+        q, k, v = (x.transpose(1, 2) for x in (q, k, v))
 
         attn = F.scaled_dot_product_attention(q, k, v, attn_mask)
 
@@ -106,15 +104,15 @@ class AttentionONNX(AttentionABC):
 
         q, k, v = self.in_proj(x).chunk(3, dim=-1)
 
-        q, k, v = map(lambda x: x.reshape(bsz, seqlen, self.n_head, self.head_dim), (q, k, v))
+        q, k, v = (x.reshape(bsz, seqlen, self.n_head, self.head_dim) for x in (q, k, v))
 
-        q, k, v = map(lambda x: x.swapaxes(1, 2), (q, k, v))
+        q, k, v = (x.swapaxes(1, 2) for x in (q, k, v))
 
         kv_cache = KVCacheONNX.update_cache(input_pos, k, v, kv_cache, cache_idx)
 
         max_idx = int(input_pos.max())
 
-        q, k, v = map(lambda x: x[..., :max_idx, :], (q, *kv_cache))
+        q, k, v = (x[..., :max_idx, :] for x in (q, *kv_cache))
 
         mask = attn_mask[..., :max_idx]
 

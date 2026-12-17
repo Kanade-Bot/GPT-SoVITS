@@ -1,6 +1,5 @@
 import importlib.util
 
-
 backends: list[str]
 
 if importlib.util.find_spec("mlx") is not None:
@@ -15,4 +14,4 @@ else:
     backends = []
 
 quantization_methods_mlx = [None, "MXFP8", "Affine"]
-__all__ = ["T2SEngineMLX", "sample_naive_mlx", "backends", "quantization_methods_mlx", "load_g2pw_mlx", "mxutils"]
+__all__ = ["T2SEngineMLX", "backends", "load_g2pw_mlx", "mxutils", "quantization_methods_mlx", "sample_naive_mlx"]

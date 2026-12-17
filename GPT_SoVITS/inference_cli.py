@@ -1,10 +1,11 @@
 import argparse
 import os
+
 import soundfile as sf
 
-from tools.i18n.i18n import I18nAuto
 import GPT_SoVITS.inference_webui as webui_ui
 from GPT_SoVITS.inference_webui import change_gpt_weights, change_sovits_weights, get_tts_wav
+from tools.i18n.i18n import I18nAuto
 
 i18n = I18nAuto()
 
@@ -20,11 +21,11 @@ def synthesize(
     output_path,
 ):
     # Read reference text
-    with open(ref_text_path, "r", encoding="utf-8") as file:
+    with open(ref_text_path, encoding="utf-8") as file:
         ref_text = file.read()
 
     # Read target text
-    with open(target_text_path, "r", encoding="utf-8") as file:
+    with open(target_text_path, encoding="utf-8") as file:
         target_text = file.read()
 
     # Change model weights
@@ -73,7 +74,7 @@ def main():
         default="off",
         choices=["off", "auto", "f4", "f8", "f16"],
         help="cache-dit (DBCache) for the V3/V4/V5dev DiT, off by default; "
-             "fewer DiT forwards with near-identical audio",
+        "fewer DiT forwards with near-identical audio",
     )
     parser.add_argument("--dbcache_fn", type=int, default=-1, help="front blocks (default 8)")
     parser.add_argument("--dbcache_threshold", type=float, default=0.02, help="residual-diff threshold")
@@ -83,8 +84,11 @@ def main():
     args = parser.parse_args()
 
     webui_ui.update_cache_dit(
-        args.cache_dit, args.dbcache_fn, args.dbcache_threshold,
-        args.dbcache_warmup, args.dbcache_downsample,
+        args.cache_dit,
+        args.dbcache_fn,
+        args.dbcache_threshold,
+        args.dbcache_warmup,
+        args.dbcache_downsample,
     )
 
     synthesize(

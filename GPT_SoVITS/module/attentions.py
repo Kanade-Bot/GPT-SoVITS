@@ -1,4 +1,5 @@
 import math
+
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -34,7 +35,7 @@ class Encoder(nn.Module):
         self.norm_layers_1 = nn.ModuleList()
         self.ffn_layers = nn.ModuleList()
         self.norm_layers_2 = nn.ModuleList()
-        for i in range(self.n_layers):
+        for _i in range(self.n_layers):
             self.attn_layers.append(
                 MultiHeadAttention(
                     hidden_channels,
@@ -114,7 +115,7 @@ class Decoder(nn.Module):
         self.norm_layers_1 = nn.ModuleList()
         self.ffn_layers = nn.ModuleList()
         self.norm_layers_2 = nn.ModuleList()
-        for i in range(self.n_layers):
+        for _i in range(self.n_layers):
             self.self_attn_layers.append(
                 MultiHeadAttention(
                     hidden_channels,
@@ -276,7 +277,6 @@ class MultiHeadAttention(nn.Module):
         return ret
 
     def _get_relative_embeddings(self, relative_embeddings, length):
-        max_relative_position = 2 * self.window_size + 1
         # Pad first before slice to avoid using cond ops.
         pad_length = max(length - (self.window_size + 1), 0)
         slice_start_position = max((self.window_size + 1) - length, 0)
@@ -392,7 +392,7 @@ class FFN(nn.Module):
         return x
 
 
-import torch.nn as nn
+from torch import nn
 from torch.nn.utils import remove_weight_norm, weight_norm
 
 
@@ -497,15 +497,14 @@ class Depthwise_Separable_TransposeConv1D(nn.Module):
 
 
 def weight_norm_modules(module, name="weight", dim=0):
-    if isinstance(module, Depthwise_Separable_Conv1D) or isinstance(module, Depthwise_Separable_TransposeConv1D):
+    if isinstance(module, (Depthwise_Separable_Conv1D, Depthwise_Separable_TransposeConv1D)):
         module.weight_norm()
         return module
-    else:
-        return weight_norm(module, name, dim)
+    return weight_norm(module, name, dim)
 
 
 def remove_weight_norm_modules(module, name="weight"):
-    if isinstance(module, Depthwise_Separable_Conv1D) or isinstance(module, Depthwise_Separable_TransposeConv1D):
+    if isinstance(module, (Depthwise_Separable_Conv1D, Depthwise_Separable_TransposeConv1D)):
         module.remove_weight_norm()
     else:
         remove_weight_norm(module, name)
@@ -544,7 +543,7 @@ class FFT(nn.Module):
         self.norm_layers_0 = nn.ModuleList()
         self.ffn_layers = nn.ModuleList()
         self.norm_layers_1 = nn.ModuleList()
-        for i in range(self.n_layers):
+        for _i in range(self.n_layers):
             self.self_attn_layers.append(
                 MultiHeadAttention(
                     hidden_channels,
@@ -653,7 +652,6 @@ class TransformerCouplingLayer(nn.Module):
             x = torch.cat([x0, x1], 1)
             logdet = torch.sum(logs, [1, 2])
             return x, logdet
-        else:
-            x1 = (x1 - m) * torch.exp(-logs) * x_mask
-            x = torch.cat([x0, x1], 1)
-            return x
+        x1 = (x1 - m) * torch.exp(-logs) * x_mask
+        x = torch.cat([x0, x1], 1)
+        return x

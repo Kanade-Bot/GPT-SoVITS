@@ -14,15 +14,13 @@ import torch
 def rank():
     if torch.distributed.is_initialized():
         return torch.distributed.get_rank()
-    else:
-        return 0
+    return 0
 
 
 def world_size():
     if torch.distributed.is_initialized():
         return torch.distributed.get_world_size()
-    else:
-        return 1
+    return 1
 
 
 def is_distributed():

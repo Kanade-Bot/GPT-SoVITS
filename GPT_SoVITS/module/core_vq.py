@@ -33,15 +33,15 @@
 
 import typing as tp
 
-from einops import rearrange, repeat
 import torch
-from torch import nn
-import torch.nn.functional as F
 import torch.distributed as dist
-
-from module.distrib import broadcast_tensors, is_distributed
-from module.ddp_utils import SyncFunction
+import torch.nn.functional as F
+from einops import rearrange
+from torch import nn
 from tqdm import tqdm
+
+from module.ddp_utils import SyncFunction
+from module.distrib import broadcast_tensors, is_distributed
 
 
 def default(val: tp.Any, d: tp.Any) -> tp.Any:
@@ -73,9 +73,15 @@ def sample_vectors(samples, num: int):
     return samples[indices]
 
 
-def kmeans(samples, num_clusters: int, num_iters: int = 10, frames_to_use: int = 10_000, batch_size: int = 64):
+def kmeans(
+    samples,
+    num_clusters: int,
+    num_iters: int = 10,
+    frames_to_use: int = 10_000,
+    batch_size: int = 64,
+):
     N, D = samples.shape
-    dtype, device = samples.dtype, samples.device
+    _dtype, device = samples.dtype, samples.device
 
     if frames_to_use < N:
         indices = torch.randperm(N, device=device)[:frames_to_use]
@@ -97,7 +103,6 @@ def kmeans(samples, num_clusters: int, num_iters: int = 10, frames_to_use: int =
         buckets = torch.cat(all_assignments, dim=0)  # [N]
         bins = torch.bincount(buckets, minlength=num_clusters)
         zero_mask = bins == 0
-        bins_min_clamped = bins.masked_fill(zero_mask, 1)
 
         # Compute new means
         new_means = torch.zeros_like(means)

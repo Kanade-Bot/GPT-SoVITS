@@ -72,7 +72,7 @@ class Text2SemanticDataset(Dataset):
         if not os.path.exists(self.path6):
             raise FileNotFoundError(f"Semantic data file not found: {self.path6}")
         self.phoneme_data = {}
-        with open(self.path2, "r", encoding="utf8") as f:
+        with open(self.path2, encoding="utf8") as f:
             lines = f.read().strip("\n").split("\n")
 
         for line in lines:
@@ -133,7 +133,7 @@ class Text2SemanticDataset(Dataset):
                 phoneme, word2ph, text = self.phoneme_data[item_name]
             except Exception:
                 traceback.print_exc()
-                print(f"Warning: File \"{item_name}\" not in self.phoneme_data! Skipped. ")
+                print(f'Warning: File "{item_name}" not in self.phoneme_data! Skipped. ')
                 num_not_in += 1
                 continue
 
@@ -154,7 +154,7 @@ class Text2SemanticDataset(Dataset):
                 phoneme_ids = cleaned_text_to_sequence(phoneme, version)
             except:
                 traceback.print_exc()
-                print(f"Warning: Failed to convert phonemes to sequence for file \"{item_name}\"! Skipped. ")
+                print(f'Warning: Failed to convert phonemes to sequence for file "{item_name}"! Skipped. ')
                 num_not_in += 1
                 continue
             # if len(phoneme_ids) >400:###########2：改为恒定限制为semantic/2.5就行
@@ -233,7 +233,9 @@ class Text2SemanticDataset(Dataset):
             try:
                 assert bert_feature.shape[-1] == len(phoneme_ids)
             except AssertionError:
-                print(f"AssertionError: The BERT feature dimension ({bert_feature.shape[-1]}) of the file '{item_name}' does not match the length of the phoneme sequence ({len(phoneme_ids)}).")
+                print(
+                    f"AssertionError: The BERT feature dimension ({bert_feature.shape[-1]}) of the file '{item_name}' does not match the length of the phoneme sequence ({len(phoneme_ids)})."
+                )
                 raise
         return {
             "idx": idx,
@@ -311,7 +313,7 @@ if __name__ == "__main__":
         collate_fn=dataset.collate,
         shuffle=False,
     )
-    for i, batch in enumerate(dataloader):
+    for i, _batch in enumerate(dataloader):
         if i % 1000 == 0:
             print(i)
         # if i == 0:

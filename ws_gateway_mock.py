@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 tts-ws/1.0 最小网关 mock —— 用于联调 ws_node.py（协议文档: TTS_WebSocket协议.md，同在仓库根目录）
 
@@ -28,15 +27,11 @@ import uuid
 
 import websockets
 
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger("gw_mock")
 
 _HERE = os.path.dirname(os.path.abspath(__file__))  # 仓库根；数据在 local/ 下（已被 git 忽略）
-REF = os.path.join(
-    _HERE, "local", "dataset", "kanade_val", "audio", "event_84_02_voice_ev_shuffle_28_02_43_17.wav"
-)
+REF = os.path.join(_HERE, "local", "dataset", "kanade_val", "audio", "event_84_02_voice_ev_shuffle_28_02_43_17.wav")
 REF_TEXT = "あ、望月さんかな。鍵開けなくちゃ"
 
 
@@ -235,11 +230,7 @@ class MockGateway:
                 f.write(sbytes)
             with open(fpath, "wb") as f:
                 f.write(fblob)
-            ok = (
-                smeta["format"] == "pcm"
-                and fblob[:4] == b"RIFF"
-                and smeta["sample_rate"] == fmeta["sample_rate"]
-            )
+            ok = smeta["format"] == "pcm" and fblob[:4] == b"RIFF" and smeta["sample_rate"] == fmeta["sample_rate"]
             self.results.append(
                 (
                     "T2 mode2 流式",
@@ -272,9 +263,7 @@ class MockGateway:
             timeout=15,
         )
         ok = st.err is not None and st.err[0] == 1004
-        self.results.append(
-            ("T3 大写语言拒绝", ok, "code=%s msg=%s" % st.err if st.err else "no err")
-        )
+        self.results.append(("T3 大写语言拒绝", ok, "code=%s msg=%s" % st.err if st.err else "no err"))
 
     async def t4_cancel(self, ws):
         rid = "t4-" + uuid.uuid4().hex[:6]
@@ -320,7 +309,7 @@ class MockGateway:
             msg = json.loads(extra if isinstance(extra, str) else extra.decode())
             if msg.get("type") == "tts.done" and msg.get("id") == rid:
                 ok = False
-        except asyncio.TimeoutError:
+        except TimeoutError:
             pass
         except websockets.ConnectionClosed:
             pass
@@ -334,7 +323,7 @@ class MockGateway:
             log.info("mock 网关监听 ws://127.0.0.1:%d/tts-ws/v1", self.args.port)
             try:
                 await asyncio.wait_for(self.stop, timeout=self.args.timeout)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 log.error("总超时，未完成全部用例")
                 self.results.append(("总超时", False, ""))
                 return 1

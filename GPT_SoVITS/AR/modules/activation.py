@@ -92,7 +92,7 @@ class MultiheadAttention(Module):
         dtype=None,
     ) -> None:
         factory_kwargs = {"device": device, "dtype": dtype}
-        super(MultiheadAttention, self).__init__()
+        super().__init__()
         self.embed_dim = embed_dim
         self.kdim = kdim if kdim is not None else embed_dim
         self.vdim = vdim if vdim is not None else embed_dim
@@ -145,23 +145,22 @@ class MultiheadAttention(Module):
         else:
             if not self._qkv_same_embed_dim:
                 raise NotImplementedError
+            self.in_proj_linear = linear1_cls(
+                embed_dim,
+                3 * embed_dim,
+                bias=bias,
+                **factory_kwargs,
+            )
+            self.in_proj_weight = self.in_proj_linear.weight
+
+            self.register_parameter("q_proj_weight", None)
+            self.register_parameter("k_proj_weight", None)
+            self.register_parameter("v_proj_weight", None)
+
+            if bias:
+                self.in_proj_bias = self.in_proj_linear.bias
             else:
-                self.in_proj_linear = linear1_cls(
-                    embed_dim,
-                    3 * embed_dim,
-                    bias=bias,
-                    **factory_kwargs,
-                )
-                self.in_proj_weight = self.in_proj_linear.weight
-
-                self.register_parameter("q_proj_weight", None)
-                self.register_parameter("k_proj_weight", None)
-                self.register_parameter("v_proj_weight", None)
-
-                if bias:
-                    self.in_proj_bias = self.in_proj_linear.bias
-                else:
-                    self.register_parameter("in_proj_bias", None)
+                self.register_parameter("in_proj_bias", None)
 
             self.out_proj = linear2_cls(
                 embed_dim,
@@ -199,7 +198,7 @@ class MultiheadAttention(Module):
         if "_qkv_same_embed_dim" not in state:
             state["_qkv_same_embed_dim"] = True
 
-        super(MultiheadAttention, self).__setstate__(state)
+        super().__setstate__(state)
 
     def forward(
         self,
@@ -321,9 +320,9 @@ class MultiheadAttention(Module):
             # generator expressions.
             if torch.overrides.has_torch_function(tensor_args):
                 why_not_fast_path = "some Tensor argument has_torch_function"
-            elif not all([(x is None or x.is_cuda or "cpu" in str(x.device)) for x in tensor_args]):
+            elif not all((x is None or x.is_cuda or "cpu" in str(x.device)) for x in tensor_args):
                 why_not_fast_path = "some Tensor argument is neither CUDA nor CPU"
-            elif torch.is_grad_enabled() and any([x is not None and x.requires_grad for x in tensor_args]):
+            elif torch.is_grad_enabled() and any(x is not None and x.requires_grad for x in tensor_args):
                 why_not_fast_path = "grad is enabled and at least one of query or the input/output projection weights or biases requires_grad"
             if not why_not_fast_path:
                 return torch._native_multi_head_attention(
@@ -409,5 +408,4 @@ class MultiheadAttention(Module):
             )
         if self.batch_first and is_batched:
             return attn_output.transpose(1, 0), attn_output_weights
-        else:
-            return attn_output, attn_output_weights
+        return attn_output, attn_output_weights

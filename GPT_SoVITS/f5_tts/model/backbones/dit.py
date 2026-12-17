@@ -10,23 +10,21 @@ d - dimension
 from __future__ import annotations
 
 import torch
-from torch import nn
 import torch.nn.functional as F
+from module.commons import sequence_mask
+from torch import nn
 from torch.utils.checkpoint import checkpoint
-
 from x_transformers.x_transformers import RotaryEmbedding
 
 from GPT_SoVITS.f5_tts.model.modules import (
-    TimestepEmbedding,
+    AdaLayerNormZero_Final,
     ConvNeXtV2Block,
     ConvPositionEmbedding,
     DiTBlock,
-    AdaLayerNormZero_Final,
-    precompute_freqs_cis,
+    TimestepEmbedding,
     get_pos_embed_indices,
+    precompute_freqs_cis,
 )
-
-from module.commons import sequence_mask
 
 
 class TextEmbedding(nn.Module):
@@ -43,7 +41,7 @@ class TextEmbedding(nn.Module):
             self.extra_modeling = False
 
     def forward(self, text: int["b nt"], seq_len, drop_text=False):  # noqa: F722
-        batch, text_len = text.shape[0], text.shape[1]
+        batch, _text_len = text.shape[0], text.shape[1]
 
         if drop_text:  # cfg for text
             text = torch.zeros_like(text)
@@ -139,13 +137,9 @@ class DiT(nn.Module):
         text_embed = self.text_embed(text, seq_len, drop_text=False)
         projection = self.input_embed.proj
         mel_dim = cond.shape[-1]
-        static = F.linear(
-            torch.cat((cond, text_embed), dim=-1),
-            projection.weight[:, mel_dim:], projection.bias,
-        )
+        static = F.linear(torch.cat((cond, text_embed), dim=-1), projection.weight[:, mel_dim:], projection.bias)
         negative_static = F.linear(
-            torch.cat((torch.zeros_like(cond), text_embed), dim=-1),
-            projection.weight[:, mel_dim:], projection.bias,
+            torch.cat((torch.zeros_like(cond), text_embed), dim=-1), projection.weight[:, mel_dim:], projection.bias
         )
         return {
             "condition": static,
@@ -176,9 +170,18 @@ class DiT(nn.Module):
         dbcache_branch=0,  # 0 = CFG positive, 1 = CFG negative
     ):
         x, t, mask, rope, text_embed, dt = self.trunk(
-            x0, cond0, x_lens, time, dt_base_bootstrap=dt_base_bootstrap, text0=text0,
-            drop_audio_cond=drop_audio_cond, drop_text=drop_text, infer=infer,
-            text_cache=text_cache, dt_cache=dt_cache, static_cache=static_cache,
+            x0,
+            cond0,
+            x_lens,
+            time,
+            dt_base_bootstrap=dt_base_bootstrap,
+            text0=text0,
+            drop_audio_cond=drop_audio_cond,
+            drop_text=drop_text,
+            infer=infer,
+            text_cache=text_cache,
+            dt_cache=dt_cache,
+            static_cache=static_cache,
         )
 
         residual = x
@@ -197,37 +200,65 @@ class DiT(nn.Module):
                 x = x_f + dbcache.mid_residual(dbcache_branch)
                 dbcache.on_hit(dbcache_branch)
                 if dbcache.trace:
-                    print("[dbcache] step=%d HIT  fd=%.5f (hits=%d misses=%d)"
-                          % (dbcache.step, fd, dbcache.branch(dbcache_branch).hits,
-                             dbcache.branch(dbcache_branch).misses), flush=True)
+                    print(
+                        "[dbcache] step=%d HIT  fd=%.5f (hits=%d misses=%d)"
+                        % (
+                            dbcache.step,
+                            fd,
+                            dbcache.branch(dbcache_branch).hits,
+                            dbcache.branch(dbcache_branch).misses,
+                        ),
+                        flush=True,
+                    )
             else:
                 x = self.run_blocks(x_f, t, mask, rope, fn, self.depth, use_grad_ckpt)
                 dbcache.on_miss(dbcache_branch, x, x_f)
                 if dbcache.trace:
-                    print("[dbcache] step=%d MISS fd=%.5f (hits=%d misses=%d)"
-                          % (dbcache.step, fd, dbcache.branch(dbcache_branch).hits,
-                             dbcache.branch(dbcache_branch).misses), flush=True)
+                    print(
+                        "[dbcache] step=%d MISS fd=%.5f (hits=%d misses=%d)"
+                        % (
+                            dbcache.step,
+                            fd,
+                            dbcache.branch(dbcache_branch).hits,
+                            dbcache.branch(dbcache_branch).misses,
+                        ),
+                        flush=True,
+                    )
 
         output = self.head(x, t, residual)
 
         if infer:
             return output, text_embed if static_cache is None else None, dt
-        else:
-            return output
+        return output
 
     # ---------------------------------------------------------------------------------
     # Three-segment split used by cache-dit; the weights are shared, nothing is copied.
     # ---------------------------------------------------------------------------------
-    def trunk(self, x0, cond0, x_lens, time, dt_base_bootstrap=None, text0=None,
-              drop_audio_cond=False, drop_text=False, infer=False, text_cache=None,
-              dt_cache=None, static_cache=None):
+    def trunk(
+        self,
+        x0,
+        cond0,
+        x_lens,
+        time,
+        dt_base_bootstrap=None,
+        text0=None,
+        drop_audio_cond=False,
+        drop_text=False,
+        infer=False,
+        text_cache=None,
+        dt_cache=None,
+        static_cache=None,
+    ):
         """Everything before the transformer blocks: t/dt embedding + input embedding."""
         text_embed = None
         x = x0.transpose(2, 1)
         cond = cond0.transpose(2, 1)
         text = text0.transpose(2, 1)
-        mask = (static_cache["mask"] if static_cache is not None
-                else sequence_mask(x_lens, max_length=x.size(1)).to(x.device))
+        mask = (
+            static_cache["mask"]
+            if static_cache is not None
+            else sequence_mask(x_lens, max_length=x.size(1)).to(x.device)
+        )
 
         batch, seq_len = x.shape[0], x.shape[1]
         if time.ndim == 0:
@@ -246,7 +277,7 @@ class DiT(nn.Module):
 
         if static_cache is not None:
             static = static_cache["negative_condition" if drop_audio_cond else "condition"]
-            x = F.linear(x, self.input_embed.proj.weight[:, :x.shape[-1]]) + static
+            x = F.linear(x, self.input_embed.proj.weight[:, : x.shape[-1]]) + static
             x = self.input_embed.conv_pos_embed(x, mask=mask) + x
         elif infer and text_cache is not None:
             text_embed = text_cache
@@ -255,8 +286,7 @@ class DiT(nn.Module):
             text_embed = self.text_embed(text, seq_len, drop_text=drop_text)  ###need to change
             x = self.input_embed(x, cond, text_embed, drop_audio_cond=drop_audio_cond)
 
-        rope = (static_cache["rope"] if static_cache is not None
-                else self.rotary_embed.forward_from_seq_len(seq_len))
+        rope = static_cache["rope"] if static_cache is not None else self.rotary_embed.forward_from_seq_len(seq_len)
 
         return x, t, mask, rope, text_embed, dt
 
@@ -276,4 +306,3 @@ class DiT(nn.Module):
             x = self.long_skip_connection(torch.cat((x, residual), dim=-1))
         x = self.norm_out(x, t)
         return self.proj_out(x)
-

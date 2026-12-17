@@ -16,10 +16,7 @@ Credits
     This code is modified from https://github.com/GitYCC/g2pW
 """
 
-from typing import Dict
-from typing import List
-from typing import Optional
-from typing import Tuple
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -58,8 +55,7 @@ def prepare_onnx_input(
     if use_mask:
         if char_phoneme_masks is None:
             char_phoneme_masks = {
-                char: [1 if i in char2phonemes[char] else 0 for i in range(len(labels))]
-                for char in char2phonemes
+                char: [1 if i in char2phonemes[char] else 0 for i in range(len(labels))] for char in char2phonemes
             }
     else:
         full_phoneme_mask = [1] * len(labels)
@@ -204,7 +200,7 @@ def _truncate(
 
 
 def get_phoneme_labels(polyphonic_chars: List[List[str]]) -> Tuple[List[str], Dict[str, List[int]]]:
-    labels = sorted(list(set([phoneme for char, phoneme in polyphonic_chars])))
+    labels = sorted({phoneme for char, phoneme in polyphonic_chars})
     char2phonemes = {}
     for char, phoneme in polyphonic_chars:
         if char not in char2phonemes:
@@ -214,7 +210,7 @@ def get_phoneme_labels(polyphonic_chars: List[List[str]]) -> Tuple[List[str], Di
 
 
 def get_char_phoneme_labels(polyphonic_chars: List[List[str]]) -> Tuple[List[str], Dict[str, List[int]]]:
-    labels = sorted(list(set([f"{char} {phoneme}" for char, phoneme in polyphonic_chars])))
+    labels = sorted({f"{char} {phoneme}" for char, phoneme in polyphonic_chars})
     char2phonemes = {}
     for char, phoneme in polyphonic_chars:
         if char not in char2phonemes:

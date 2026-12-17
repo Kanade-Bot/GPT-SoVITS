@@ -57,7 +57,7 @@ def replace_temperature(match) -> str:
 
 
 def replace_measure(sentence) -> str:
-    for q_notation in measure_dict:
+    for q_notation, replacement in measure_dict.items():
         if q_notation in sentence:
-            sentence = sentence.replace(q_notation, measure_dict[q_notation])
+            sentence = sentence.replace(q_notation, replacement)
     return sentence

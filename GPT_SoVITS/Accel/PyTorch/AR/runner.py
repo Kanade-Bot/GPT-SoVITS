@@ -10,12 +10,11 @@ from typing import Optional, TypeVar
 import torch
 
 from tools.acceleration import cuda_graph_available
-from ...logger import timer
 
+from ...logger import timer
 from .sample_funcs import sample_naive
 from .structs import KVCache, T2SRequest, T2SSession
 from .t2s_model_abc import T2SDecoderABC, TorchProfiler
-
 
 T = TypeVar("T")
 

@@ -31,7 +31,6 @@ if os.path.exists(tmp):
             delete(path)
         except Exception as e:
             print(str(e))
-            pass
 import site
 import traceback
 
@@ -119,9 +118,7 @@ def set_default():
         default_batch_size = int(minmem // 2 if version not in v3v4set else minmem // 8)
         default_batch_size_s1 = int(minmem // 2)
     else:
-        default_batch_size = default_batch_size_s1 = int(
-            psutil.virtual_memory().total / 1024 / 1024 / 1024 / 4
-        )
+        default_batch_size = default_batch_size_s1 = int(psutil.virtual_memory().total / 1024 / 1024 / 1024 / 4)
     if version not in v3v4set:
         default_sovits_epoch = 8
         default_sovits_save_every_epoch = 4
@@ -244,24 +241,23 @@ def kill_process(pid, process_name=""):
 def process_info(process_name="", indicator=""):
     if indicator == "opened":
         return process_name + i18n("已开启")
-    elif indicator == "open":
+    if indicator == "open":
         return i18n("开启") + process_name
-    elif indicator == "closed":
+    if indicator == "closed":
         return process_name + i18n("已关闭")
-    elif indicator == "close":
+    if indicator == "close":
         return i18n("关闭") + process_name
-    elif indicator == "running":
+    if indicator == "running":
         return process_name + i18n("运行中")
-    elif indicator == "occupy":
+    if indicator == "occupy":
         return process_name + i18n("占用中") + "," + i18n("需先终止才能开启下一次任务")
-    elif indicator == "finish":
+    if indicator == "finish":
         return process_name + i18n("已完成")
-    elif indicator == "failed":
+    if indicator == "failed":
         return process_name + i18n("失败")
-    elif indicator == "info":
+    if indicator == "info":
         return process_name + i18n("进程输出信息")
-    else:
-        return process_name
+    return process_name
 
 
 process_name_subfix = i18n("音频标注WebUI")
@@ -328,9 +324,7 @@ def change_uvr5():
 process_name_tts = i18n("TTS推理WebUI")
 
 
-def change_tts_inference(
-    bert_path, cnhubert_base_path, gpu_number, gpt_path, sovits_path, batched_infer_enabled
-):
+def change_tts_inference(bert_path, cnhubert_base_path, gpu_number, gpt_path, sovits_path, batched_infer_enabled):
     global p_tts_inference
     if batched_infer_enabled:
         cmd = '"%s" -s GPT_SoVITS/inference_webui_fast.py "%s"' % (python_exec, language)
@@ -609,9 +603,7 @@ def open1Bb(
     if p_train_GPT == None:
         exp_name = exp_name.rstrip(" ")
         with open(
-            "GPT_SoVITS/configs/s1longer.yaml"
-            if version == "v1"
-            else "GPT_SoVITS/configs/s1longer-v2.yaml"
+            "GPT_SoVITS/configs/s1longer.yaml" if version == "v1" else "GPT_SoVITS/configs/s1longer-v2.yaml"
         ) as f:
             data = f.read()
             data = yaml.load(data, Loader=yaml.FullLoader)
@@ -688,9 +680,7 @@ ps_slice = []
 process_name_slice = i18n("语音切分")
 
 
-def open_slice(
-    inp, opt_root, threshold, min_length, min_interval, hop_size, max_sil_kept, _max, alpha, n_parts
-):
+def open_slice(inp, opt_root, threshold, min_length, min_interval, hop_size, max_sil_kept, _max, alpha, n_parts):
     global ps_slice
     inp = my_utils.clean_path(inp)
     opt_root = my_utils.clean_path(opt_root)
@@ -830,7 +820,7 @@ def open1a(inp_text, inp_wav_dir, exp_name, gpu_numbers, bert_pretrained_dir):
         opt = []
         for i_part in range(all_parts):
             txt_path = "%s/2-name2text-%s.txt" % (opt_dir, i_part)
-            with open(txt_path, "r", encoding="utf8") as f:
+            with open(txt_path, encoding="utf8") as f:
                 opt += f.read().strip("\n").split("\n")
             os.remove(txt_path)
         path_text = "%s/2-name2text.txt" % opt_dir
@@ -1015,7 +1005,7 @@ def open1c(version, inp_text, inp_wav_dir, exp_name, gpu_numbers, pretrained_s2G
         path_semantic = "%s/6-name2semantic.tsv" % opt_dir
         for i_part in range(all_parts):
             semantic_path = "%s/6-name2semantic-%s.tsv" % (opt_dir, i_part)
-            with open(semantic_path, "r", encoding="utf8") as f:
+            with open(semantic_path, encoding="utf8") as f:
                 opt += f.read().strip("\n").split("\n")
             os.remove(semantic_path)
         with open(path_semantic, "w", encoding="utf8") as f:
@@ -1079,7 +1069,7 @@ def open1abc(
             path_text = "%s/2-name2text.txt" % opt_dir
             if os.path.exists(path_text) == False or (
                 os.path.exists(path_text) == True
-                and len(open(path_text, "r", encoding="utf8").read().strip("\n").split("\n")) < 2
+                and len(open(path_text, encoding="utf8").read().strip("\n").split("\n")) < 2
             ):
                 config = {
                     "inp_text": inp_text,
@@ -1115,7 +1105,7 @@ def open1abc(
                 opt = []
                 for i_part in range(all_parts):  # txt_path="%s/2-name2text-%s.txt"%(opt_dir,i_part)
                     txt_path = "%s/2-name2text-%s.txt" % (opt_dir, i_part)
-                    with open(txt_path, "r", encoding="utf8") as f:
+                    with open(txt_path, encoding="utf8") as f:
                         opt += f.read().strip("\n").split("\n")
                     os.remove(txt_path)
                 with open(path_text, "w", encoding="utf8") as f:
@@ -1224,7 +1214,7 @@ def open1abc(
                 opt = ["item_name\tsemantic_audio"]
                 for i_part in range(all_parts):
                     semantic_path = "%s/6-name2semantic-%s.tsv" % (opt_dir, i_part)
-                    with open(semantic_path, "r", encoding="utf8") as f:
+                    with open(semantic_path, encoding="utf8") as f:
                         opt += f.read().strip("\n").split("\n")
                     os.remove(semantic_path)
                 with open(path_semantic, "w", encoding="utf8") as f:
@@ -1285,9 +1275,7 @@ def switch_version(version_):
         {"__type__": "update", "value": pretrained_sovits_name[version]},
         {
             "__type__": "update",
-            "value": pretrained_sovits_name[version].replace("s2G", "s2D")
-            if version not in v3v4set
-            else "",
+            "value": pretrained_sovits_name[version].replace("s2G", "s2D") if version not in v3v4set else "",
             "visible": version not in v3v4set,
         },
         {"__type__": "update", "value": pretrained_gpt_name[version]},
@@ -1300,14 +1288,14 @@ def switch_version(version_):
             "value": default_sovits_save_every_epoch,
             "maximum": max_sovits_save_every_epoch,
         },
-        {"__type__": "update", "visible": True if version not in v3v4set else False},
+        {"__type__": "update", "visible": version not in v3v4set},
         {
             "__type__": "update",
-            "value": False if not if_force_ckpt else True,
-            "interactive": True if not if_force_ckpt else False,
+            "value": bool(if_force_ckpt),
+            "interactive": bool(not if_force_ckpt),
         },
         {"__type__": "update", "interactive": True, "value": False},
-        {"__type__": "update", "visible": True if version in v3v4set else False},
+        {"__type__": "update", "visible": version in v3v4set},
     )  # {'__type__': 'update', "interactive": False if version in v3v4set else True, "value": False}, \ ####batch infer
 
 
@@ -1326,18 +1314,14 @@ def sync(text):
 with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css) as app:
     gr.HTML(
         top_html.format(
-            i18n(
-                "本软件以MIT协议开源, 作者不对软件具备任何控制力, 使用软件者、传播软件导出的声音者自负全责."
-            )
+            i18n("本软件以MIT协议开源, 作者不对软件具备任何控制力, 使用软件者、传播软件导出的声音者自负全责.")
             + i18n("如不认可该条款, 则不能使用或引用软件包内任何代码和文件. 详见根目录LICENSE.")
         ),
         elem_classes="markdown",
     )
 
     with gr.Tabs():
-        with gr.TabItem(
-            "0-" + i18n("前置数据集获取工具")
-        ):  # 提前随机切片防止uvr5爆内存->uvr5->slicer->asr->打标
+        with gr.TabItem("0-" + i18n("前置数据集获取工具")):  # 提前随机切片防止uvr5爆内存->uvr5->slicer->asr->打标
             with gr.Accordion(label="0a-" + i18n("UVR5人声伴奏分离&去混响去延迟工具")):
                 with gr.Row():
                     with gr.Column(scale=3):
@@ -1358,9 +1342,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                 with gr.Row():
                     with gr.Column(scale=3):
                         with gr.Row():
-                            slice_inp_path = gr.Textbox(
-                                label=i18n("音频自动切分输入路径，可文件可文件夹"), value=""
-                            )
+                            slice_inp_path = gr.Textbox(label=i18n("音频自动切分输入路径，可文件可文件夹"), value="")
                             slice_opt_root = gr.Textbox(
                                 label=i18n("切分后的子音频的输出根目录"), value="output/slicer_opt"
                             )
@@ -1370,23 +1352,15 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                 value="-34",
                             )
                             min_length = gr.Textbox(
-                                label=i18n(
-                                    "min_length:每段最小多长，如果第一段太短一直和后面段连起来直到超过这个值"
-                                ),
+                                label=i18n("min_length:每段最小多长，如果第一段太短一直和后面段连起来直到超过这个值"),
                                 value="4000",
                             )
-                            min_interval = gr.Textbox(
-                                label=i18n("min_interval:最短切割间隔"), value="300"
-                            )
+                            min_interval = gr.Textbox(label=i18n("min_interval:最短切割间隔"), value="300")
                             hop_size = gr.Textbox(
-                                label=i18n(
-                                    "hop_size:怎么算音量曲线，越小精度越大计算量越高（不是精度越大效果越好）"
-                                ),
+                                label=i18n("hop_size:怎么算音量曲线，越小精度越大计算量越高（不是精度越大效果越好）"),
                                 value="10",
                             )
-                            max_sil_kept = gr.Textbox(
-                                label=i18n("max_sil_kept:切完后静音最多留多长"), value="500"
-                            )
+                            max_sil_kept = gr.Textbox(label=i18n("max_sil_kept:切完后静音最多留多长"), value="500")
                         with gr.Row():
                             _max = gr.Slider(
                                 minimum=0,
@@ -1430,9 +1404,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                 with gr.Column(scale=3):
                     with gr.Row():
                         denoise_input_dir = gr.Textbox(label=i18n("输入文件夹路径"), value="")
-                        denoise_output_dir = gr.Textbox(
-                            label=i18n("输出文件夹路径"), value="output/denoise_opt"
-                        )
+                        denoise_output_dir = gr.Textbox(label=i18n("输出文件夹路径"), value="output/denoise_opt")
                     with gr.Row():
                         denoise_info = gr.Textbox(label=process_info(process_name_denoise, "info"))
                 open_denoise_button = gr.Button(
@@ -1766,17 +1738,13 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     inp_wav_dir,
                 ],
             )
-            close_slicer_button.click(
-                close_slice, [], [slicer_info, open_slicer_button, close_slicer_button]
-            )
+            close_slicer_button.click(close_slice, [], [slicer_info, open_slicer_button, close_slicer_button])
             open_denoise_button.click(
                 open_denoise,
                 [denoise_input_dir, denoise_output_dir],
                 [denoise_info, open_denoise_button, close_denoise_button, asr_inp_dir, inp_wav_dir],
             )
-            close_denoise_button.click(
-                close_denoise, [], [denoise_info, open_denoise_button, close_denoise_button]
-            )
+            close_denoise_button.click(close_denoise, [], [denoise_info, open_denoise_button, close_denoise_button])
 
             button1a_open.click(
                 open1a,
@@ -1822,9 +1790,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             button1abc_close.click(close1abc, [], [info1abc, button1abc_open, button1abc_close])
 
             with gr.TabItem("1B-" + i18n("微调训练")):
-                with gr.Accordion(
-                    label="1Ba-" + i18n("SoVITS 训练: 模型权重文件在 SoVITS_weights/")
-                ):
+                with gr.Accordion(label="1Ba-" + i18n("SoVITS 训练: 模型权重文件在 SoVITS_weights/")):
                     with gr.Row():
                         with gr.Column():
                             with gr.Row():
@@ -1851,13 +1817,13 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                     step=0.05,
                                     label=i18n("文本模块学习率权重"),
                                     value=0.4,
-                                    visible=True if version not in v3v4set else False,
+                                    visible=version not in v3v4set,
                                 )  # v3v4 not need
                                 lora_rank = gr.Radio(
                                     label=i18n("LoRA秩"),
                                     value="32",
                                     choices=["16", "32", "64", "128"],
-                                    visible=True if version in v3v4set else False,
+                                    visible=version in v3v4set,
                                 )  # v1v2 not need
                                 save_every_epoch = gr.Slider(
                                     minimum=1,
@@ -1876,9 +1842,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                     show_label=True,
                                 )
                                 if_save_every_weights = gr.Checkbox(
-                                    label=i18n(
-                                        "是否在每次保存时间点将最终小模型保存至weights文件夹"
-                                    ),
+                                    label=i18n("是否在每次保存时间点将最终小模型保存至weights文件夹"),
                                     value=True,
                                     interactive=True,
                                     show_label=True,
@@ -1886,7 +1850,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                 if_grad_ckpt = gr.Checkbox(
                                     label="v3是否开启梯度检查点节省显存占用",
                                     value=False,
-                                    interactive=True if version in v3v4set else False,
+                                    interactive=version in v3v4set,
                                     show_label=True,
                                     visible=False,
                                 )  # 只有V3s2可以用
@@ -1954,9 +1918,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                     show_label=True,
                                 )
                                 if_save_every_weights1Bb = gr.Checkbox(
-                                    label=i18n(
-                                        "是否在每次保存时间点将最终小模型保存至weights文件夹"
-                                    ),
+                                    label=i18n("是否在每次保存时间点将最终小模型保存至weights文件夹"),
                                     value=True,
                                     interactive=True,
                                     show_label=True,
@@ -2012,9 +1974,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                 label=i18n("GPU卡号,只能填1个整数"), value=gpus, interactive=True
                             )
                             refresh_button = gr.Button(i18n("刷新模型路径"), variant="primary")
-                    refresh_button.click(
-                        fn=change_choices, inputs=[], outputs=[SoVITS_dropdown, GPT_dropdown]
-                    )
+                    refresh_button.click(fn=change_choices, inputs=[], outputs=[SoVITS_dropdown, GPT_dropdown])
                 with gr.Row(equal_height=True):
                     with gr.Row():
                         batched_infer_enabled = gr.Checkbox(

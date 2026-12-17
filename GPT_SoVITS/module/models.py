@@ -1,29 +1,27 @@
 import warnings
 
 warnings.filterwarnings("ignore")
+import contextlib
 import math
+import random
 
 import torch
-from torch import nn
-from torch.nn import functional as F
-
-from module import commons
-from module import modules
-from module import attentions
-from module.cache_dit import DBCacheMixin
 from f5_tts.model import DiT
-from torch.nn import Conv1d, ConvTranspose1d, Conv2d
-from torch.nn.utils import weight_norm, remove_weight_norm, spectral_norm
-from module.commons import init_weights, get_padding
-from module.mrte_model import MRTE
-from module.quantize import ResidualVectorQuantizer
 
 # from text import symbols
 from text import symbols as symbols_v1
 from text import symbols2 as symbols_v2
+from torch import nn
 from torch.cuda.amp import autocast
-import contextlib
-import random
+from torch.nn import Conv1d, Conv2d, ConvTranspose1d
+from torch.nn import functional as F
+from torch.nn.utils import remove_weight_norm, spectral_norm, weight_norm
+
+from module import attentions, commons, modules
+from module.cache_dit import DBCacheMixin
+from module.commons import get_padding, init_weights
+from module.mrte_model import MRTE
+from module.quantize import ResidualVectorQuantizer
 
 
 class StochasticDurationPredictor(nn.Module):
@@ -48,7 +46,7 @@ class StochasticDurationPredictor(nn.Module):
         self.log_flow = modules.Log()
         self.flows = nn.ModuleList()
         self.flows.append(modules.ElementwiseAffine(2))
-        for i in range(n_flows):
+        for _i in range(n_flows):
             self.flows.append(modules.ConvFlow(2, filter_channels, kernel_size, n_layers=3))
             self.flows.append(modules.Flip())
 
@@ -57,7 +55,7 @@ class StochasticDurationPredictor(nn.Module):
         self.post_convs = modules.DDSConv(filter_channels, kernel_size, n_layers=3, p_dropout=p_dropout)
         self.post_flows = nn.ModuleList()
         self.post_flows.append(modules.ElementwiseAffine(2))
-        for i in range(4):
+        for _i in range(4):
             self.post_flows.append(modules.ConvFlow(2, filter_channels, kernel_size, n_layers=3))
             self.post_flows.append(modules.Flip())
 
@@ -104,15 +102,14 @@ class StochasticDurationPredictor(nn.Module):
                 logdet_tot = logdet_tot + logdet
             nll = torch.sum(0.5 * (math.log(2 * math.pi) + (z**2)) * x_mask, [1, 2]) - logdet_tot
             return nll + logq  # [b]
-        else:
-            flows = list(reversed(self.flows))
-            flows = flows[:-2] + [flows[-1]]  # remove a useless vflow
-            z = torch.randn(x.size(0), 2, x.size(2)).to(device=x.device, dtype=x.dtype) * noise_scale
-            for flow in flows:
-                z = flow(z, x_mask, g=x, reverse=reverse)
-            z0, z1 = torch.split(z, [1, 1], 1)
-            logw = z0
-            return logw
+        flows = list(reversed(self.flows))
+        flows = flows[:-2] + [flows[-1]]  # remove a useless vflow
+        z = torch.randn(x.size(0), 2, x.size(2)).to(device=x.device, dtype=x.dtype) * noise_scale
+        for flow in flows:
+            z = flow(z, x_mask, g=x, reverse=reverse)
+        z0, z1 = torch.split(z, [1, 1], 1)
+        logw = z0
+        return logw
 
 
 class DurationPredictor(nn.Module):
@@ -153,6 +150,7 @@ class DurationPredictor(nn.Module):
 
 
 WINDOW = {}
+
 
 class TextEncoder(nn.Module):
     def __init__(
@@ -212,7 +210,19 @@ class TextEncoder(nn.Module):
 
         self.proj = nn.Conv1d(hidden_channels, out_channels * 2, 1)
 
-    def forward(self, y, y_lengths, text, text_lengths, ge, speed=1, test=None, result_length:int=None, overlap_frames:torch.Tensor=None, padding_length:int=None):
+    def forward(
+        self,
+        y,
+        y_lengths,
+        text,
+        text_lengths,
+        ge,
+        speed=1,
+        test=None,
+        result_length: int = None,
+        overlap_frames: torch.Tensor = None,
+        padding_length: int = None,
+    ):
         y_mask = torch.unsqueeze(commons.sequence_mask(y_lengths, y.size(2)), 1).to(y.dtype)
 
         y = self.ssl_proj(y * y_mask) * y_mask
@@ -226,10 +236,9 @@ class TextEncoder(nn.Module):
         text = self.encoder_text(text * text_mask, text_mask)
         y = self.mrte(y, y_mask, text, text_mask, ge)
 
-        if padding_length is not None and padding_length!=0:
+        if padding_length is not None and padding_length != 0:
             y = y[:, :, :-padding_length]
             y_mask = y_mask[:, :, :-padding_length]
-
 
         y = self.encoder2(y * y_mask, y_mask)
 
@@ -239,23 +248,22 @@ class TextEncoder(nn.Module):
 
         if overlap_frames is not None:
             overlap_len = overlap_frames.shape[-1]
-            window = WINDOW.get(overlap_len, None)
+            window = WINDOW.get(overlap_len)
             if window is None:
                 # WINDOW[overlap_len] = torch.hann_window(overlap_len*2, device=y.device, dtype=y.dtype)
-                WINDOW[overlap_len] = torch.sin(torch.arange(overlap_len*2, device=y.device) * torch.pi / (overlap_len*2))
+                WINDOW[overlap_len] = torch.sin(
+                    torch.arange(overlap_len * 2, device=y.device) * torch.pi / (overlap_len * 2)
+                )
                 window = WINDOW[overlap_len]
 
-
             window = window.to(y.device)
-            y[:,:,:overlap_len] = (
-                window[:overlap_len].view(1, 1, -1) * y[:,:,:overlap_len]
+            y[:, :, :overlap_len] = (
+                window[:overlap_len].view(1, 1, -1) * y[:, :, :overlap_len]
                 + window[overlap_len:].view(1, 1, -1) * overlap_frames
             )
-            
+
         y_ = y
         y_mask_ = y_mask
-
-
 
         if speed != 1:
             y = F.interpolate(y, size=int(y.shape[-1] / speed) + 1, mode="linear")
@@ -305,7 +313,7 @@ class ResidualCouplingBlock(nn.Module):
         self.gin_channels = gin_channels
 
         self.flows = nn.ModuleList()
-        for i in range(n_flows):
+        for _i in range(n_flows):
             self.flows.append(
                 modules.ResidualCouplingLayer(
                     channels,
@@ -451,7 +459,7 @@ class Generator(torch.nn.Module):
         gin_channels=0,
         is_bias=False,
     ):
-        super(Generator, self).__init__()
+        super().__init__()
         self.num_kernels = len(resblock_kernel_sizes)
         self.num_upsamples = len(upsample_rates)
         self.conv_pre = Conv1d(initial_channel, upsample_initial_channel, 7, 1, padding=3)
@@ -474,7 +482,7 @@ class Generator(torch.nn.Module):
         self.resblocks = nn.ModuleList()
         for i in range(len(self.ups)):
             ch = upsample_initial_channel // (2 ** (i + 1))
-            for j, (k, d) in enumerate(zip(resblock_kernel_sizes, resblock_dilation_sizes)):
+            for _j, (k, d) in enumerate(zip(resblock_kernel_sizes, resblock_dilation_sizes)):
                 self.resblocks.append(resblock(ch, k, d))
 
         self.conv_post = Conv1d(ch, 1, 7, 1, padding=3, bias=is_bias)
@@ -514,7 +522,7 @@ class Generator(torch.nn.Module):
 
 class DiscriminatorP(torch.nn.Module):
     def __init__(self, period, kernel_size=5, stride=3, use_spectral_norm=False):
-        super(DiscriminatorP, self).__init__()
+        super().__init__()
         self.period = period
         self.use_spectral_norm = use_spectral_norm
         norm_f = weight_norm if use_spectral_norm == False else spectral_norm
@@ -593,7 +601,7 @@ class DiscriminatorP(torch.nn.Module):
 
 class DiscriminatorS(torch.nn.Module):
     def __init__(self, use_spectral_norm=False):
-        super(DiscriminatorS, self).__init__()
+        super().__init__()
         norm_f = weight_norm if use_spectral_norm == False else spectral_norm
         self.convs = nn.ModuleList(
             [
@@ -626,7 +634,7 @@ v2pro_set = {"v2Pro", "v2ProPlus"}
 
 class MultiPeriodDiscriminator(torch.nn.Module):
     def __init__(self, use_spectral_norm=False, version=None):
-        super(MultiPeriodDiscriminator, self).__init__()
+        super().__init__()
         if version in v2pro_set:
             periods = [2, 3, 5, 7, 11, 17, 23]
         else:
@@ -641,7 +649,7 @@ class MultiPeriodDiscriminator(torch.nn.Module):
         y_d_gs = []
         fmap_rs = []
         fmap_gs = []
-        for i, d in enumerate(self.discriminators):
+        for _i, d in enumerate(self.discriminators):
             y_d_r, fmap_r = d(y)
             y_d_g, fmap_g = d(y_hat)
             y_d_rs.append(y_d_r)
@@ -706,14 +714,14 @@ class ReferenceEncoder(nn.Module):
         return self.proj(out.squeeze(0)).unsqueeze(-1)
 
     def calculate_channels(self, L, kernel_size, stride, pad, n_convs):
-        for i in range(n_convs):
+        for _i in range(n_convs):
             L = (L - kernel_size + 2 * pad) // stride + 1
         return L
 
 
 class Quantizer_module(torch.nn.Module):
     def __init__(self, n_e, e_dim):
-        super(Quantizer_module, self).__init__()
+        super().__init__()
         self.embedding = nn.Embedding(n_e, e_dim)
         self.embedding.weight.data.uniform_(-1.0 / n_e, 1.0 / n_e)
 
@@ -730,7 +738,7 @@ class Quantizer_module(torch.nn.Module):
 
 class Quantizer(torch.nn.Module):
     def __init__(self, embed_dim=512, n_code_groups=4, n_codes=160):
-        super(Quantizer, self).__init__()
+        super().__init__()
         assert embed_dim % n_code_groups == 0
         self.quantizer_modules = nn.ModuleList(
             [Quantizer_module(n_codes, embed_dim // n_code_groups) for _ in range(n_code_groups)]
@@ -813,18 +821,17 @@ class CodePredictor(nn.Module):
             target = target.reshape(-1)
             loss = torch.nn.functional.cross_entropy(logits, target)
             return loss
-        else:
-            _, top10_preds = torch.topk(logits, 10, dim=-1)
-            correct_top10 = torch.any(top10_preds == target.unsqueeze(-1), dim=-1)
-            top3_acc = 100 * torch.mean(correct_top10.float()).detach().cpu().item()
+        _, top10_preds = torch.topk(logits, 10, dim=-1)
+        correct_top10 = torch.any(top10_preds == target.unsqueeze(-1), dim=-1)
+        top3_acc = 100 * torch.mean(correct_top10.float()).detach().cpu().item()
 
-            print("Top-10 Accuracy:", top3_acc, "%")
+        print("Top-10 Accuracy:", top3_acc, "%")
 
-            pred_codes = torch.argmax(logits, dim=-1)
-            acc = 100 * torch.mean((pred_codes == target).float()).detach().cpu().item()
-            print("Top-1 Accuracy:", acc, "%")
+        pred_codes = torch.argmax(logits, dim=-1)
+        acc = 100 * torch.mean((pred_codes == target).float()).detach().cpu().item()
+        print("Top-1 Accuracy:", acc, "%")
 
-            return pred_codes.transpose(0, 1)
+        return pred_codes.transpose(0, 1)
 
 
 class SynthesizerTrn(nn.Module):
@@ -955,7 +962,9 @@ class SynthesizerTrn(nn.Module):
         if self.semantic_frame_rate == "25hz":
             quantized = F.interpolate(quantized, size=int(quantized.shape[-1] * 2), mode="nearest")
 
-        x, m_p, logs_p, y_mask, _, _ = self.enc_p(quantized, y_lengths, text, text_lengths, ge512 if self.is_v2pro else ge)
+        x, m_p, logs_p, y_mask, _, _ = self.enc_p(
+            quantized, y_lengths, text, text_lengths, ge512 if self.is_v2pro else ge
+        )
         z, m_q, logs_q, y_mask = self.enc_q(y, y_lengths, g=ge)
         z_p = self.flow(z, y_mask, g=ge)
 
@@ -990,7 +999,6 @@ class SynthesizerTrn(nn.Module):
 
         o = self.dec((z * y_mask)[:, :, :], g=ge)
         return o, y_mask, (z, z_p, m_p, logs_p)
-
 
     @torch.no_grad()
     def decode(self, codes, text, refer, noise_scale=0.5, speed=1, sv_emb=None):
@@ -1039,9 +1047,20 @@ class SynthesizerTrn(nn.Module):
         o = self.dec((z * y_mask)[:, :, :], g=ge)
         return o
 
-
     @torch.no_grad()
-    def decode_streaming(self, codes, text, refer, noise_scale=0.5, speed=1, sv_emb=None, result_length:int=None, overlap_frames:torch.Tensor=None, padding_length:int=None, generator=None):
+    def decode_streaming(
+        self,
+        codes,
+        text,
+        refer,
+        noise_scale=0.5,
+        speed=1,
+        sv_emb=None,
+        result_length: int = None,
+        overlap_frames: torch.Tensor = None,
+        padding_length: int = None,
+        generator=None,
+    ):
         def get_ge(refer, sv_emb):
             ge = None
             if refer is not None:
@@ -1072,8 +1091,8 @@ class SynthesizerTrn(nn.Module):
         quantized = self.quantizer.decode(codes)
         if self.semantic_frame_rate == "25hz":
             quantized = F.interpolate(quantized, size=int(quantized.shape[-1] * 2), mode="nearest")
-            result_length = (2*result_length) if result_length is not None else None
-            padding_length = (2*padding_length) if padding_length is not None else None
+            result_length = (2 * result_length) if result_length is not None else None
+            padding_length = (2 * padding_length) if padding_length is not None else None
         x, m_p, logs_p, y_mask, y_, y_mask_ = self.enc_p(
             quantized,
             y_lengths,
@@ -1081,12 +1100,15 @@ class SynthesizerTrn(nn.Module):
             text_lengths,
             self.ge_to512(ge.transpose(2, 1)).transpose(2, 1) if self.is_v2pro else ge,
             speed,
-            result_length=result_length, 
-            overlap_frames=overlap_frames, 
-            padding_length=padding_length
-            )
-        noise = (torch.randn_like(m_p) if generator is None else
-                 torch.randn(m_p.shape, device=m_p.device, dtype=m_p.dtype, generator=generator))
+            result_length=result_length,
+            overlap_frames=overlap_frames,
+            padding_length=padding_length,
+        )
+        noise = (
+            torch.randn_like(m_p)
+            if generator is None
+            else torch.randn(m_p.shape, device=m_p.device, dtype=m_p.dtype, generator=generator)
+        )
         z_p = m_p + noise * torch.exp(logs_p) * noise_scale
 
         z = self.flow(z_p, y_mask, g=ge, reverse=True)
@@ -1135,16 +1157,20 @@ class CFM(DBCacheMixin, torch.nn.Module):
         text_cache = None
         text_cfg_cache = None
         dt_cache = None
-        static_cache = (self.estimator.prepare_static_cache(prompt_x, x_lens, mu)
-                        if self.use_conditioner_cache and self.use_static_cache else None)
-        d_tensor = (torch.ones(x.shape[0], device=x.device, dtype=mu.dtype) * d
-                    if self.use_step_embedding else None)
+        static_cache = (
+            self.estimator.prepare_static_cache(prompt_x, x_lens, mu)
+            if self.use_conditioner_cache and self.use_static_cache
+            else None
+        )
+        d_tensor = torch.ones(x.shape[0], device=x.device, dtype=mu.dtype) * d if self.use_step_embedding else None
         # cache-dit: one fresh state per sampling run; None when the switch is off
         dbcache = self._dbcache_begin(n_timesteps, T, prompt_len, x_lens, x.device)
         for j in range(n_timesteps):
             if dbcache is not None:
                 dbcache.step_begin(j)
-            t_tensor = torch.ones(x.shape[0], device=x.device, dtype=mu.dtype) * (t if self.use_step_embedding else j * d)
+            t_tensor = torch.ones(x.shape[0], device=x.device, dtype=mu.dtype) * (
+                t if self.use_step_embedding else j * d
+            )
             step_condition = {"dt_base_bootstrap": d_tensor, "dt_cache": dt_cache} if self.use_step_embedding else {}
             v_pred, text_emb, dt = self.estimator(
                 x,
@@ -1232,7 +1258,7 @@ class CFM(DBCacheMixin, torch.nn.Module):
 
 
 def set_no_grad(net_g):
-    for name, param in net_g.named_parameters():
+    for _name, param in net_g.named_parameters():
         param.requires_grad = False
 
 
@@ -1313,10 +1339,18 @@ class SynthesizerTrnV3(nn.Module):
         self.bridge = nn.Sequential(nn.Conv1d(inter_channels, inter_channels2, 1, stride=1), nn.LeakyReLU())
         self.wns1 = Encoder(inter_channels2, inter_channels2, inter_channels2, 5, 1, 8, gin_channels=gin_channels)
         self.linear_mel = nn.Conv1d(inter_channels2, 100, 1, stride=1)
-        dit = DiT(**dict(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=inter_channels2,
-                         conv_layers=4, use_step_embedding=version not in {"v5dev", "v5turbo"}))
+        dit = DiT(
+            dim=1024,
+            depth=22,
+            heads=16,
+            ff_mult=2,
+            text_dim=inter_channels2,
+            conv_layers=4,
+            use_step_embedding=version not in {"v5dev", "v5turbo"},
+        )
         if version in {"v5dev", "v5turbo"}:
             from module.models_v5 import CFMV5
+
             self.cfm = CFMV5(100, dit)
         else:
             self.cfm = CFM(100, dit)
@@ -1334,7 +1368,7 @@ class SynthesizerTrnV3(nn.Module):
             maybe_no_grad = torch.no_grad() if self.freeze_quantizer else contextlib.nullcontext()
             with maybe_no_grad:
                 if self.freeze_quantizer:
-                    self.ssl_proj.eval()  #
+                    self.ssl_proj.eval()
                     self.quantizer.eval()
                     self.enc_p.eval()
                 ssl = self.ssl_proj(ssl)
@@ -1474,7 +1508,7 @@ class SynthesizerTrnV3b(nn.Module):
         self.linear_mel = nn.Conv1d(inter_channels2, 100, 1, stride=1)
         self.cfm = CFM(
             100,
-            DiT(**dict(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=inter_channels2, conv_layers=4)),
+            DiT(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=inter_channels2, conv_layers=4),
         )  # text_dim is condition feature dim
 
     def forward(self, ssl, y, mel, ssl_lengths, y_lengths, text, text_lengths, mel_lengths):  # ssl_lengths no need now
@@ -1502,7 +1536,7 @@ class SynthesizerTrnV3b(nn.Module):
         learned_mel = self.linear_mel(fea)
         B = ssl.shape[0]
         prompt_len_max = mel_lengths * 2 / 3
-        prompt_len = (torch.rand([B], device=fea.device) * prompt_len_max).floor().to(dtype=torch.long)  #
+        prompt_len = (torch.rand([B], device=fea.device) * prompt_len_max).floor().to(dtype=torch.long)
         minn = min(mel.shape[-1], fea.shape[-1])
         mel = mel[:, :, :minn]
         fea = fea[:, :, :minn]

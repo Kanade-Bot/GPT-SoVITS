@@ -10,11 +10,10 @@ import mlx.core as mx
 import torch
 
 from ...logger import timer
-
 from .sample_funcs_mlx import sample_naive_mlx as sample_naive
-from .structs_mlx import KVCache, T2SRequest, T2SSessionMLX as T2SSession
+from .structs_mlx import KVCache, T2SRequest
+from .structs_mlx import T2SSessionMLX as T2SSession
 from .t2s_model_abc_mlx import T2SDecoderABC
-
 
 T = TypeVar("T")
 Array = mx.array

@@ -8,7 +8,6 @@ from transformers import BertConfig
 from .. import nn
 from ..nn import functional as F
 
-
 Tensor = torch.Tensor
 
 

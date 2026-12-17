@@ -1,7 +1,7 @@
 # modified from https://github.com/CjangCjengh/vits/blob/main/text/japanese.py
-import re
-import os
 import hashlib
+import os
+import re
 
 try:
     import pyopenjtalk
@@ -61,7 +61,7 @@ try:
     if os.path.exists(USERDIC_CSV_PATH):
         if (
             not os.path.exists(USERDIC_BIN_PATH)
-            or get_hash(USERDIC_CSV_PATH) != open(USERDIC_HASH_PATH, "r", encoding="utf-8").read()
+            or get_hash(USERDIC_CSV_PATH) != open(USERDIC_HASH_PATH, encoding="utf-8").read()
         ):
             pyopenjtalk.mecab_dict_index(USERDIC_CSV_PATH, USERDIC_BIN_PATH)
             with open(USERDIC_HASH_PATH, "w", encoding="utf-8") as f:
@@ -74,7 +74,6 @@ except Exception:
     import pyopenjtalk
 
     # failed to load user dictionary, ignore.
-    pass
 
 
 from text.symbols import punctuation
@@ -228,11 +227,10 @@ def pyopenjtalk_g2p_prosody(text, drop_unvoiced_vowels=True):
                 elif e3 == 1:
                     phones.append("?")
             continue
-        elif p3 == "pau":
+        if p3 == "pau":
             phones.append("_")
             continue
-        else:
-            phones.append(p3)
+        phones.append(p3)
 
         # accent type and position info (forward or backward)
         a1 = _numeric_feature_by_regex(r"/A:([0-9\-]+)\+", lab_curr)

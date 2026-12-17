@@ -1,4 +1,5 @@
 """GPU-free API v2 compatibility and semantic-streaming regression tests."""
+
 import asyncio
 import importlib.util
 import inspect
@@ -276,8 +277,12 @@ class APIV2StreamingTests(unittest.TestCase):
             for method in (f"cut{i}" for i in range(6)):
                 for window in ("fixed", "hybrid"):
                     with self.subTest(version=version, method=method, window=window):
-                        request = self.request(text_split_method=method, streaming_mode=2,
-                                               gpt_streaming=True, streaming_window_mode=window)
+                        request = self.request(
+                            text_split_method=method,
+                            streaming_mode=2,
+                            gpt_streaming=True,
+                            streaming_window_mode=window,
+                        )
                         post = self.client.post("/tts", json=request)
                         self.assertEqual(post.status_code, 200, post.text)
                         get = self.client.get("/tts", params=request)
@@ -286,15 +291,16 @@ class APIV2StreamingTests(unittest.TestCase):
                         self.assertEqual(self.api.tts_pipeline.calls[-1]["text_split_method"], method)
 
     def test_old_streaming_modes_keep_their_mapping(self):
-        expected = {
-            0: (False, False, False),
-            1: (False, True, False),
-            2: (True, False, False),
-            3: (True, False, True),
-            False: (False, False, False),
-            True: (False, True, False),
-        }
-        for mode, mapping in expected.items():
+        # 用列表而不是 dict：dict 里 False/0、True/1 是同一个键，布尔取值会被整数键覆盖而测不到
+        expected = [
+            (0, (False, False, False)),
+            (1, (False, True, False)),
+            (2, (True, False, False)),
+            (3, (True, False, True)),
+            (False, (False, False, False)),
+            (True, (False, True, False)),
+        ]
+        for mode, mapping in expected:
             response = self.client.post("/tts", json=self.request(streaming_mode=mode))
             self.assertEqual(response.status_code, 200, response.text)
             call = self.api.tts_pipeline.calls[-1]
@@ -371,9 +377,7 @@ class APIV2StreamingTests(unittest.TestCase):
         self.assertEqual(response.content, np.array([100, -100, 200, -200], dtype=np.int16).tobytes())
 
     def test_no_valid_first_pcm_returns_400_and_releases_lock(self):
-        self.api.tts_pipeline.script_factory = lambda _request: iter(
-            [(32000, np.array([], dtype=np.int16))]
-        )
+        self.api.tts_pipeline.script_factory = lambda _request: iter([(32000, np.array([], dtype=np.int16))])
         response = self.client.post(
             "/tts",
             json=self.request(text_split_method="cut0", streaming_mode=2, gpt_streaming=True),

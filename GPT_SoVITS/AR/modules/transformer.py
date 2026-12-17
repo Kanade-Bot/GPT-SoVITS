@@ -2,19 +2,14 @@
 import copy
 import numbers
 from functools import partial
-from typing import Any
-from typing import Callable
-from typing import List
-from typing import Optional
-from typing import Tuple
-from typing import Union
+from typing import Any, Callable, List, Optional, Tuple, Union
 
 import torch
+from torch import Tensor, nn
+from torch.nn import functional as F
+
 from AR.modules.activation import MultiheadAttention
 from AR.modules.scaling import BalancedDoubleSwish
-from torch import nn
-from torch import Tensor
-from torch.nn import functional as F
 
 _shape_t = Union[int, List[int], torch.Size]
 
@@ -34,7 +29,7 @@ class LayerNorm(nn.Module):
         dtype=None,
     ) -> None:
         factory_kwargs = {"device": device, "dtype": dtype}
-        super(LayerNorm, self).__init__()
+        super().__init__()
         if isinstance(normalized_shape, numbers.Integral):
             # mypy error: incompatible types in assignment
             normalized_shape = (normalized_shape,)  # type: ignore[assignment]
@@ -84,7 +79,7 @@ class IdentityNorm(nn.Module):
         device=None,
         dtype=None,
     ) -> None:
-        super(IdentityNorm, self).__init__()
+        super().__init__()
 
     def forward(self, input: Tensor, embedding: Any = None) -> Tensor:
         if isinstance(input, tuple):
@@ -116,7 +111,7 @@ class TransformerEncoder(nn.Module):
     __constants__ = ["norm"]
 
     def __init__(self, encoder_layer, num_layers, norm=None):
-        super(TransformerEncoder, self).__init__()
+        super().__init__()
         self.layers = _get_clones(encoder_layer, num_layers)
         self.num_layers = num_layers
         self.norm = norm
@@ -195,7 +190,7 @@ class TransformerEncoderLayer(nn.Module):
         adaptive_layer_norm=False,
     ) -> None:
         factory_kwargs = {"device": device, "dtype": dtype}
-        super(TransformerEncoderLayer, self).__init__()
+        super().__init__()
         # print(233333333333,d_model,nhead)
         # import os
         # os._exit(2333333)
@@ -250,7 +245,7 @@ class TransformerEncoderLayer(nn.Module):
             self.norm2 = norm2
 
     def __setstate__(self, state):
-        super(TransformerEncoderLayer, self).__setstate__(state)
+        super().__setstate__(state)
         if not hasattr(self, "activation"):
             self.activation = F.relu
 
@@ -334,7 +329,7 @@ class AdaptiveLayerNorm(nn.Module):
     r"""Adaptive Layer Normalization"""
 
     def __init__(self, d_model, norm) -> None:
-        super(AdaptiveLayerNorm, self).__init__()
+        super().__init__()
         self.project_layer = nn.Linear(d_model, 2 * d_model)
         self.norm = norm
         self.d_model = d_model

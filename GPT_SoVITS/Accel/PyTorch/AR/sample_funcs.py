@@ -5,7 +5,6 @@ import torch
 import torch.nn.functional as F
 from typing_extensions import ParamSpec
 
-
 P = ParamSpec("P")
 R = TypeVar("R")
 Tensor = torch.Tensor

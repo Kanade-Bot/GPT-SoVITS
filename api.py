@@ -149,30 +149,31 @@ now_dir = os.getcwd()
 sys.path.append(now_dir)
 sys.path.append("%s/GPT_SoVITS" % (now_dir))
 
+import logging
 import signal
-from text.LangSegmenter import LangSegmenter
-from time import time as ttime
+import subprocess
+from io import BytesIO
+
+import librosa
+import numpy as np
+import soundfile as sf
 import torch
 import torchaudio
-import librosa
-import soundfile as sf
-from fastapi import FastAPI, Request, Query
-from fastapi.responses import StreamingResponse, JSONResponse
 import uvicorn
-from transformers import AutoModelForMaskedLM, AutoTokenizer
-import numpy as np
+from AR.models.t2s_lightning_module import Text2SemanticLightningModule
+from fastapi import FastAPI, Query, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 from feature_extractor import cnhubert
-from io import BytesIO
+from module.mel_processing import spectrogram_torch
 from module.models import Generator, SynthesizerTrn, SynthesizerTrnV3
 from module.models_v5 import V5_VERSIONS, synthesize_v5_mel
 from peft import LoraConfig, get_peft_model
-from AR.models.t2s_lightning_module import Text2SemanticLightningModule
 from text import cleaned_text_to_sequence
 from text.cleaner import clean_text
-from module.mel_processing import spectrogram_torch
+from text.LangSegmenter import LangSegmenter
+from transformers import AutoModelForMaskedLM, AutoTokenizer
+
 import config as global_config
-import logging
-import subprocess
 
 
 class DefaultRefer:
@@ -322,29 +323,25 @@ def denorm_spec(x):
 
 mel_fn = lambda x: mel_spectrogram_torch(
     x,
-    **{
-        "n_fft": 1024,
-        "win_size": 1024,
-        "hop_size": 256,
-        "num_mels": 100,
-        "sampling_rate": 24000,
-        "fmin": 0,
-        "fmax": None,
-        "center": False,
-    },
+    n_fft=1024,
+    win_size=1024,
+    hop_size=256,
+    num_mels=100,
+    sampling_rate=24000,
+    fmin=0,
+    fmax=None,
+    center=False,
 )
 mel_fn_v4 = lambda x: mel_spectrogram_torch(
     x,
-    **{
-        "n_fft": 1280,
-        "win_size": 1280,
-        "hop_size": 320,
-        "num_mels": 100,
-        "sampling_rate": 32000,
-        "fmin": 0,
-        "fmax": None,
-        "center": False,
-    },
+    n_fft=1280,
+    win_size=1280,
+    hop_size=320,
+    num_mels=100,
+    sampling_rate=32000,
+    fmin=0,
+    fmax=None,
+    center=False,
 )
 
 
@@ -472,7 +469,6 @@ class Gpt:
         self.t2s_model = t2s_model
 
 
-global hz
 hz = 50
 
 
@@ -541,29 +537,26 @@ def get_bert_inf(phones, word2ph, norm_text, language):
     return bert
 
 
-from text import chinese
-
-
 def get_phones_and_bert(text, language, version, final=False):
-    text = re.sub(r' {2,}', ' ', text)
+    text = re.sub(r" {2,}", " ", text)
     textlist = []
     langlist = []
     if language == "all_zh":
-        for tmp in LangSegmenter.getTexts(text,"zh"):
+        for tmp in LangSegmenter.getTexts(text, "zh"):
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "all_yue":
-        for tmp in LangSegmenter.getTexts(text,"zh"):
+        for tmp in LangSegmenter.getTexts(text, "zh"):
             if tmp["lang"] == "zh":
                 tmp["lang"] = "yue"
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "all_ja":
-        for tmp in LangSegmenter.getTexts(text,"ja"):
+        for tmp in LangSegmenter.getTexts(text, "ja"):
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "all_ko":
-        for tmp in LangSegmenter.getTexts(text,"ko"):
+        for tmp in LangSegmenter.getTexts(text, "ko"):
             langlist.append(tmp["lang"])
             textlist.append(tmp["text"])
     elif language == "en":
@@ -629,7 +622,7 @@ class DictToAttrRecursive(dict):
     def __setattr__(self, key, value):
         if isinstance(value, dict):
             value = DictToAttrRecursive(value)
-        super(DictToAttrRecursive, self).__setitem__(key, value)
+        super().__setitem__(key, value)
         super().__setattr__(key, value)
 
     def __delattr__(self, item):
@@ -717,11 +710,11 @@ def pack_ogg(audio_bytes, data, rate):
         pack_ogg_thread.join()
     except RuntimeError as e:
         # If changing the thread stack size is unsupported, a RuntimeError is raised.
-        print("RuntimeError: {}".format(e))
+        print(f"RuntimeError: {e}")
         print("Changing the thread stack size is unsupported.")
     except ValueError as e:
         # If the specified stack size is invalid, a ValueError is raised and the stack size is unmodified.
-        print("ValueError: {}".format(e))
+        print(f"ValueError: {e}")
         print("The specified stack size is invalid.")
 
     return audio_bytes
@@ -895,19 +888,25 @@ def get_tts_wav(
             sample_steps = 8
 
     # cache-dit (DBCache) for the DiT sampler: off unless asked for
-    apply_cache_dit(vq_model, dict(
-        cache_dit=cache_dit, dbcache_fn=dbcache_fn, dbcache_threshold=dbcache_threshold,
-        dbcache_warmup=dbcache_warmup, dbcache_downsample=dbcache_downsample,
-    ), sample_steps)
+    apply_cache_dit(
+        vq_model,
+        {
+            "cache_dit": cache_dit,
+            "dbcache_fn": dbcache_fn,
+            "dbcache_threshold": dbcache_threshold,
+            "dbcache_warmup": dbcache_warmup,
+            "dbcache_downsample": dbcache_downsample,
+        },
+        sample_steps,
+    )
 
     if if_sr and version != "v3":
         if_sr = False
 
-    t0 = ttime()
     prompt_text = prompt_text.strip("\n")
     if prompt_text[-1] not in splits:
         prompt_text += "。" if prompt_language != "en" else "."
-    prompt_language, text = prompt_language, text.strip("\n")
+    text = text.strip("\n")
     dtype = torch.float16 if is_half == True else torch.float32
     zero_wav = np.zeros(int(hps.data.sampling_rate * 0.3), dtype=np.float16 if is_half == True else np.float32)
     with torch.no_grad():
@@ -950,7 +949,6 @@ def get_tts_wav(
         else:
             refer, audio_tensor = get_spepc(hps, ref_wav_path, dtype, device)
 
-    t1 = ttime()
     # os.environ['version'] = version
     prompt_language = dict_language[prompt_language.lower()]
     text_language = dict_language[text_language.lower()]
@@ -972,7 +970,6 @@ def get_tts_wav(
         all_phoneme_ids = torch.LongTensor(phones1 + phones2).to(device).unsqueeze(0)
         bert = bert.to(device).unsqueeze(0)
         all_phoneme_len = torch.tensor([all_phoneme_ids.shape[-1]]).to(device)
-        t2 = ttime()
         with torch.no_grad():
             pred_semantic, idx = t2s_model.model.infer_panel(
                 all_phoneme_ids,
@@ -986,7 +983,6 @@ def get_tts_wav(
                 early_stop_num=hz * max_sec,
             )
             pred_semantic = pred_semantic[:, -idx:].unsqueeze(0)
-        t3 = ttime()
 
         if version not in {"v3", "v4"} | V5_VERSIONS:
             if is_v2pro:
@@ -1005,7 +1001,10 @@ def get_tts_wav(
             else:
                 audio = (
                     vq_model.decode(
-                        pred_semantic, torch.LongTensor(phones2).to(device).unsqueeze(0), refers, speed=speed
+                        pred_semantic,
+                        torch.LongTensor(phones2).to(device).unsqueeze(0),
+                        refers,
+                        speed=speed,
                     )
                     .detach()
                     .cpu()
@@ -1028,9 +1027,9 @@ def get_tts_wav(
             mel2 = norm_spec(mel2)
             if version in V5_VERSIONS:
                 fea_todo, ge = vq_model.decode_encp(pred_semantic, phoneme_ids1, refer, ge, speed)
-                cfm_res = synthesize_v5_mel(
-                    vq_model, fea_ref, fea_todo, mel2.to(dtype), sample_steps, cfg_rate
-                ).to(dtype)
+                cfm_res = synthesize_v5_mel(vq_model, fea_ref, fea_todo, mel2.to(dtype), sample_steps, cfg_rate).to(
+                    dtype
+                )
             else:
                 T_min = min(mel2.shape[2], fea_ref.shape[2])
                 mel2 = mel2[:, :, :T_min]
@@ -1053,7 +1052,11 @@ def get_tts_wav(
                     idx += chunk_len
                     fea = torch.cat([fea_ref, fea_todo_chunk], 2).transpose(2, 1)
                     cfm_res = vq_model.cfm.inference(
-                        fea, torch.LongTensor([fea.size(1)]).to(fea.device), mel2, sample_steps, inference_cfg_rate=0
+                        fea,
+                        torch.LongTensor([fea.size(1)]).to(fea.device),
+                        mel2,
+                        sample_steps,
+                        inference_cfg_rate=0,
                     )
                     cfm_res = cfm_res[:, :, mel2.shape[2] :]
                     mel2 = cfm_res[:, :, -T_min:]
@@ -1077,7 +1080,6 @@ def get_tts_wav(
         audio_opt.append(audio)
         audio_opt.append(zero_wav)
         audio_opt = np.concatenate(audio_opt, 0)
-        t4 = ttime()
 
         if version in {"v1", "v2", "v2Pro", "v2ProPlus"}:
             sr = 32000
@@ -1126,7 +1128,8 @@ def handle_control(command):
 def handle_change(path, text, language):
     if is_empty(path, text, language):
         return JSONResponse(
-            {"code": 400, "message": '缺少任意一项以下参数: "path", "text", "language"'}, status_code=400
+            {"code": 400, "message": '缺少任意一项以下参数: "path", "text", "language"'},
+            status_code=400,
         )
 
     if path != "" or path is not None:
@@ -1258,19 +1261,39 @@ parser.add_argument("-d", "--device", type=str, default=g_config.infer_device, h
 parser.add_argument("-a", "--bind_addr", type=str, default="0.0.0.0", help="default: 0.0.0.0")
 parser.add_argument("-p", "--port", type=int, default=g_config.api_port, help="default: 9880")
 parser.add_argument(
-    "-fp", "--full_precision", action="store_true", default=False, help="覆盖config.is_half为False, 使用全精度"
+    "-fp",
+    "--full_precision",
+    action="store_true",
+    default=False,
+    help="覆盖config.is_half为False, 使用全精度",
 )
 parser.add_argument(
-    "-hp", "--half_precision", action="store_true", default=False, help="覆盖config.is_half为True, 使用半精度"
+    "-hp",
+    "--half_precision",
+    action="store_true",
+    default=False,
+    help="覆盖config.is_half为True, 使用半精度",
 )
 # bool值的用法为 `python ./api.py -fp ...`
 # 此时 full_precision==True, half_precision==False
-parser.add_argument("-sm", "--stream_mode", type=str, default="close", help="流式返回模式, close / normal / keepalive")
+parser.add_argument(
+    "-sm",
+    "--stream_mode",
+    type=str,
+    default="close",
+    help="流式返回模式, close / normal / keepalive",
+)
 parser.add_argument("-mt", "--media_type", type=str, default="wav", help="音频编码格式, wav / ogg / aac")
 parser.add_argument("-st", "--sub_type", type=str, default="int16", help="音频数据类型, int16 / int32")
 parser.add_argument("-cp", "--cut_punc", type=str, default="", help="文本切分符号设定, 符号范围,.;?!、，。？！；：…")
 # 切割常用分句符为 `python ./api.py -cp ".?!。？！"`
-parser.add_argument("-hb", "--hubert_path", type=str, default=g_config.cnhubert_path, help="覆盖config.cnhubert_path")
+parser.add_argument(
+    "-hb",
+    "--hubert_path",
+    type=str,
+    default=g_config.cnhubert_path,
+    help="覆盖config.cnhubert_path",
+)
 parser.add_argument("-b", "--bert_path", type=str, default=g_config.bert_path, help="覆盖config.bert_path")
 
 args = parser.parse_args()
@@ -1340,7 +1363,7 @@ else:
 # 初始化模型
 cnhubert.cnhubert_base_path = cnhubert_base_path
 tokenizer = AutoTokenizer.from_pretrained(bert_path)
-bert_model = AutoModelForMaskedLM.from_pretrained(bert_path)
+bert_model = AutoModelForMaskedLM.from_pretrained(bert_path, dtype=torch.float32)
 ssl_model = cnhubert.get_model()
 if is_half:
     bert_model = bert_model.half().to(device)
@@ -1361,7 +1384,8 @@ app = FastAPI()
 async def set_model(request: Request):
     json_post_raw = await request.json()
     return change_gpt_sovits_weights(
-        gpt_path=json_post_raw.get("gpt_model_path"), sovits_path=json_post_raw.get("sovits_model_path")
+        gpt_path=json_post_raw.get("gpt_model_path"),
+        sovits_path=json_post_raw.get("sovits_model_path"),
     )
 
 
@@ -1388,7 +1412,9 @@ async def control(command: str = None):
 async def change_refer(request: Request):
     json_post_raw = await request.json()
     return handle_change(
-        json_post_raw.get("refer_wav_path"), json_post_raw.get("prompt_text"), json_post_raw.get("prompt_language")
+        json_post_raw.get("refer_wav_path"),
+        json_post_raw.get("prompt_text"),
+        json_post_raw.get("prompt_language"),
     )
 
 

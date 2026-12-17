@@ -4,7 +4,7 @@ Write-Host "Current location: $(Get-Location)"
 
 $cuda = $env:TORCH_CUDA
 if (-not $cuda) {
-    Write-Error "Missing TORCH_CUDA env (cu124 or cu128)"
+    Write-Error "Missing TORCH_CUDA env (cu126 or cu128)"
     exit 1
 }
 
@@ -112,15 +112,21 @@ Move-Item "$($ffDir.FullName)\bin\ffprobe.exe" "$srcDir\runtime"
 Remove-Item $ffZip
 Remove-Item $ffDir.FullName -Recurse -Force
 
-Write-Host "[INFO] Installing PyTorch..."
+Write-Host "[INFO] Installing uv..."
 & ".\runtime\python.exe" -m ensurepip
 & ".\runtime\python.exe" -m pip install --upgrade pip --no-warn-script-location
+& ".\runtime\python.exe" -m pip install uv --no-warn-script-location
+
+# Dependency versions live in pyproject.toml + uv.lock: export the device group as a
+# requirements file and let pip install it into the bundled runtime.
 switch ($cuda) {
-    "cu124" {
-        & ".\runtime\python.exe" -m pip install torch==2.6 torchaudio --index-url https://download.pytorch.org/whl/cu124 --no-warn-script-location
+    "cu126" {
+        $uvGroup = "cu126"
+        $pytorchIndex = "https://download.pytorch.org/whl/cu126"
     }
     "cu128" {
-        & ".\runtime\python.exe" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128 --no-warn-script-location
+        $uvGroup = "cu128"
+        $pytorchIndex = "https://download.pytorch.org/whl/cu128"
     }
     default {
         Write-Error "Unsupported CUDA version: $cuda"
@@ -128,9 +134,17 @@ switch ($cuda) {
     }
 }
 
-Write-Host "[INFO] Installing dependencies..."
-& ".\runtime\python.exe" -m pip install -r extra-req.txt --no-deps --no-warn-script-location
-& ".\runtime\python.exe" -m pip install -r requirements.txt --no-warn-script-location
+Write-Host "[INFO] Installing dependencies from uv.lock (group: $uvGroup)..."
+$reqFile = "$tmpDir\requirements.lock.txt"
+& ".\runtime\python.exe" -m uv export --project "$srcDir" --frozen --group $uvGroup --no-hashes --no-emit-project --no-annotate --output-file "$reqFile"
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "uv export failed"
+    exit 1
+}
+# uv export does not emit index URLs, so PyTorch's local (+cu126 ...) wheels
+# must be pointed at their index explicitly.
+& ".\runtime\python.exe" -m pip install -r "$reqFile" --extra-index-url $pytorchIndex --no-warn-script-location
+Remove-Item "$reqFile" -Force
 
 Write-Host "[INFO] Downloading NLTK and pyopenjtalk dictionary..."
 $PYTHON = ".\runtime\python.exe"

@@ -89,6 +89,7 @@ def activate(*, change_cwd: bool = False) -> None:
         os.environ["NLTK_DATA"] = str(RUNTIME_DIR / "nltk_data")
         try:
             import _distutils_hack
+
             _distutils_hack.add_shim()
         except ImportError:
             pass

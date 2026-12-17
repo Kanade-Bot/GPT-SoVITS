@@ -1,14 +1,15 @@
 # This code is modified from https://github.com/mozillazg/pypinyin-g2pW
 
 import hashlib
-import pickle
 import os
+import pickle
 
 from pypinyin.constants import RE_HANS
+from pypinyin.contrib.tone_convert import to_tone
+from pypinyin.converter import UltimateConverter
 from pypinyin.core import Pinyin, Style
 from pypinyin.seg.simpleseg import simple_seg
-from pypinyin.converter import UltimateConverter
-from pypinyin.contrib.tone_convert import to_tone
+
 from .onnx_api import G2PWOnnxConverter
 
 current_file_path = os.path.dirname(__file__)
@@ -16,6 +17,7 @@ CACHE_PATH = os.path.join(current_file_path, "polyphonic.pickle")
 PP_DICT_PATH = os.path.join(current_file_path, "polyphonic.rep")
 PP_FIX_DICT_PATH = os.path.join(current_file_path, "polyphonic-fix.rep")
 MD5_PATH = os.path.join(current_file_path, "polyphonic.md5")
+
 
 def get_file_md5(file_path):
     if not os.path.exists(file_path):
@@ -57,7 +59,7 @@ class G2PWPinyin(Pinyin):
 
 class Converter(UltimateConverter):
     def __init__(self, g2pw_instance, v_to_u=False, neutral_tone_with_five=False, tone_sandhi=False, **kwargs):
-        super(Converter, self).__init__(
+        super().__init__(
             v_to_u=v_to_u, neutral_tone_with_five=neutral_tone_with_five, tone_sandhi=tone_sandhi, **kwargs
         )
 
@@ -86,11 +88,11 @@ class Converter(UltimateConverter):
         g2pw_pinyin = self._g2pw(han)
 
         if not g2pw_pinyin:  # g2pw 不支持的汉字改为使用 pypinyin 原有逻辑
-            return super(Converter, self).convert(han, Style.TONE, heteronym, errors, strict, **kwargs)
+            return super().convert(han, Style.TONE, heteronym, errors, strict, **kwargs)
 
         for i, item in enumerate(g2pw_pinyin[0]):
             if item is None:  # g2pw 不支持的汉字改为使用 pypinyin 原有逻辑
-                py = super(Converter, self).convert(han[i], Style.TONE, heteronym, errors, strict, **kwargs)
+                py = super().convert(han[i], Style.TONE, heteronym, errors, strict, **kwargs)
                 pinyins.extend(py)
             else:
                 pinyins.append([to_tone(item)])
@@ -129,7 +131,7 @@ def get_dict():
     new_md5 = get_file_md5(PP_DICT_PATH) + get_file_md5(PP_FIX_DICT_PATH)
     old_md5 = ""
     if os.path.exists(MD5_PATH):
-        with open(MD5_PATH, "r", encoding="utf-8") as f:
+        with open(MD5_PATH, encoding="utf-8") as f:
             old_md5 = f.read().strip()
     need_rebuild = (not os.path.exists(CACHE_PATH)) or (new_md5 != old_md5)
 
@@ -172,8 +174,7 @@ def correct_pronunciation(word, word_pinyins):
             if w_pinyin != "":
                 word_pinyins[idx] = w_pinyin[0]
         return word_pinyins
-    else:
-        return new_pinyins
+    return new_pinyins
 
 
 pp_dict = get_dict()

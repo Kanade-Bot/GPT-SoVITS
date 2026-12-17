@@ -32,11 +32,11 @@ from dataclasses import dataclass, replace
 import torch
 
 __all__ = [
+    "MODES",
     "DBCacheConfig",
     "DBCacheState",
-    "resolve_fn",
     "config_from_params",
-    "MODES",
+    "resolve_fn",
 ]
 
 MODES = ("off", "auto", "f4", "f8", "f16")
@@ -115,9 +115,16 @@ class DBCacheConfig:
     def __str__(self) -> str:  # for logs
         if not self.enabled:
             return "off"
-        return ("%s(fn=%d thr=%.3g warmup=%d ds=%d mc=%d mcont=%d macc=%.3g)"
-                % (self.mode, self.fn, self.threshold, self.warmup, self.downsample,
-                   self.max_cached, self.max_cont, self.max_accum))
+        return "%s(fn=%d thr=%.3g warmup=%d ds=%d mc=%d mcont=%d macc=%.3g)" % (
+            self.mode,
+            self.fn,
+            self.threshold,
+            self.warmup,
+            self.downsample,
+            self.max_cached,
+            self.max_cont,
+            self.max_accum,
+        )
 
 
 def _get(params, key, env, default, cast):
@@ -155,13 +162,15 @@ def config_from_params(params=None, steps=32, depth=None) -> DBCacheConfig:
     cfg.threshold = _get(p, "dbcache_threshold", "GSV_DBCACHE_THRESHOLD", cfg.threshold, float)
     cfg.warmup = _get(p, "dbcache_warmup", "GSV_DBCACHE_WARMUP", cfg.warmup, int)
     cfg.downsample = max(1, _get(p, "dbcache_downsample", "GSV_DBCACHE_DOWNSAMPLE", cfg.downsample, int))
-    cfg.warmup_interval = max(1, _get(p, "dbcache_warmup_interval", "GSV_DBCACHE_WARMUP_INTERVAL",
-                                      cfg.warmup_interval, int))
+    cfg.warmup_interval = max(
+        1, _get(p, "dbcache_warmup_interval", "GSV_DBCACHE_WARMUP_INTERVAL", cfg.warmup_interval, int)
+    )
     cfg.max_cached = _get(p, "dbcache_max_cached", "GSV_DBCACHE_MAX_CACHED", cfg.max_cached, int)
     cfg.max_cont = _get(p, "dbcache_max_cont", "GSV_DBCACHE_MAX_CONT", cfg.max_cont, int)
     cfg.max_accum = _get(p, "dbcache_max_accum", "GSV_DBCACHE_MAX_ACCUM", cfg.max_accum, float)
-    cfg.fd_ignore_prompt = bool(_get(p, "dbcache_fd_ignore_prompt", "GSV_DBCACHE_FD_IGNORE_PROMPT",
-                                     int(cfg.fd_ignore_prompt), int))
+    cfg.fd_ignore_prompt = bool(
+        _get(p, "dbcache_fd_ignore_prompt", "GSV_DBCACHE_FD_IGNORE_PROMPT", int(cfg.fd_ignore_prompt), int)
+    )
     cfg.trace = bool(_get(p, "dbcache_trace", "GSV_DBCACHE_TRACE", 0, int))
     cfg.force = bool(_get(p, "dbcache_force", "GSV_DBCACHE_FORCE", 0, int))
 
@@ -187,9 +196,9 @@ class DBCacheMixin:
     and the object layout of an existing checkpoint-compatible model is untouched.
     """
 
-    dbcache_spec = None            # DBCacheConfig or request dict of dbcache_* fields
-    last_dbcache_stats = None      # stats of the most recent inference() call
-    _dbcache_cum = None            # accumulated over all calls (reset by dbcache_stats)
+    dbcache_spec = None  # DBCacheConfig or request dict of dbcache_* fields
+    last_dbcache_stats = None  # stats of the most recent inference() call
+    _dbcache_cum = None  # accumulated over all calls (reset by dbcache_stats)
 
     # ------------------------------------------------------------------ config
     @property
@@ -224,8 +233,7 @@ class DBCacheMixin:
         spec = self.dbcache_spec
         if isinstance(spec, DBCacheConfig):
             fn = spec.fn if spec.mode in ("custom", None) else resolve_fn(spec.mode, steps, depth)
-            cfg = DBCacheConfig(**{**spec.__dict__,
-                                   "fn": fn if depth is None else min(fn, depth - 1)})
+            cfg = DBCacheConfig(**{**spec.__dict__, "fn": fn if depth is None else min(fn, depth - 1)})
         else:
             cfg = config_from_params(spec, steps, depth)
         if cfg.enabled and int(steps) < AUTO_MIN_STEPS and not cfg.force:
@@ -248,8 +256,14 @@ class DBCacheMixin:
         self.last_dbcache_stats = st
         cum = self._dbcache_cum
         if cum is None:
-            cum = self._dbcache_cum = {"calls": 0, "steps": 0, "hits_pos": 0, "hits_neg": 0,
-                                       "misses_pos": 0, "misses_neg": 0}
+            cum = self._dbcache_cum = {
+                "calls": 0,
+                "steps": 0,
+                "hits_pos": 0,
+                "hits_neg": 0,
+                "misses_pos": 0,
+                "misses_neg": 0,
+            }
         cum["calls"] += 1
         for k in ("steps", "hits_pos", "hits_neg", "misses_pos", "misses_neg"):
             cum[k] = cum.get(k, 0) + st[k]
@@ -272,8 +286,18 @@ class DBCacheMixin:
 class _Branch:
     """Per-CFG-branch bookkeeping."""
 
-    __slots__ = ("valid", "r_prev", "r_cur", "m_res", "hits", "misses",
-                 "cached_steps", "cont", "acc", "last_fd")
+    __slots__ = (
+        "acc",
+        "cached_steps",
+        "cont",
+        "hits",
+        "last_fd",
+        "m_res",
+        "misses",
+        "r_cur",
+        "r_prev",
+        "valid",
+    )
 
     def __init__(self):
         self.valid = False
@@ -330,8 +354,8 @@ class DBCacheState:
         mask = mask.to(torch.float32)
         if self.ds > 1:
             mask = mask[:, :: self.ds]
-        mask = mask.unsqueeze(-1)          # (b, n/ds, 1)
-        if float(mask.sum()) <= 0.0:       # degenerate (all-prompt) -> fall back to everything
+        mask = mask.unsqueeze(-1)  # (b, n/ds, 1)
+        if float(mask.sum()) <= 0.0:  # degenerate (all-prompt) -> fall back to everything
             mask = None
         self.mask = mask
 
@@ -360,7 +384,7 @@ class DBCacheState:
     def front_update(self, index: int, x_f, trunk) -> float:
         """Store x_F / R, update R_prev-based similarity, return `fd` (one host sync)."""
         br = self.branch(index)
-        r = x_f.float() - trunk.float()                  # Fn residual; fp32 keeps fd stable
+        r = x_f.float() - trunk.float()  # Fn residual; fp32 keeps fd stable
         if self.ds > 1:
             r = r[:, :: self.ds, :]
         r_prev = br.r_prev
@@ -368,13 +392,12 @@ class DBCacheState:
             r_prev = torch.zeros_like(r)
         num = (r - r_prev).abs()
         den = r_prev.abs()
-        if self.mask is not None and self.mask.shape[0] == num.shape[0] \
-                and self.mask.shape[1] == num.shape[1]:
+        if self.mask is not None and self.mask.shape[0] == num.shape[0] and self.mask.shape[1] == num.shape[1]:
             num = num * self.mask
             den = den * self.mask
         num = num.sum(dim=(1, 2))
         den = den.sum(dim=(1, 2)) + _EPS
-        fd = float((num / den).max().item())            # the only device->host scalar per step
+        fd = float((num / den).max().item())  # the only device->host scalar per step
         br.r_cur = r
         br.last_fd = fd
         return fd
@@ -411,7 +434,7 @@ class DBCacheState:
         br.misses += 1
         br.valid = True
         br.cont = 0
-        br.m_res = (x_m - x_f)
+        br.m_res = x_m - x_f
         if br.r_cur is not None:
             if br.r_prev is None or br.r_prev.shape != br.r_cur.shape:
                 br.r_prev = br.r_cur.clone()
@@ -420,9 +443,15 @@ class DBCacheState:
 
     # ------------------------------------------------------------------ reporting
     def stats(self) -> dict:
-        out = {"steps": self.n_steps, "last_step": self.step, "fn": self.cfg.fn,
-               "threshold": self.cfg.threshold, "warmup": self.cfg.warmup,
-               "downsample": self.ds, "mode": self.cfg.mode}
+        out = {
+            "steps": self.n_steps,
+            "last_step": self.step,
+            "fn": self.cfg.fn,
+            "threshold": self.cfg.threshold,
+            "warmup": self.cfg.warmup,
+            "downsample": self.ds,
+            "mode": self.cfg.mode,
+        }
         for i, name in enumerate(("pos", "neg")):
             br = self.branches[i]
             out["hits_" + name] = br.hits

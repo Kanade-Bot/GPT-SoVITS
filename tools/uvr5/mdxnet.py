@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +14,7 @@ cpu = torch.device("cpu")
 
 class ConvTDFNetTrim:
     def __init__(self, device, model_name, target_name, L, dim_f, dim_t, n_fft, hop=1024):
-        super(ConvTDFNetTrim, self).__init__()
+        super().__init__()
 
         self.dim_f = dim_f
         self.dim_t = 2**dim_t
@@ -74,6 +74,7 @@ def get_models(device, dim_f, dim_t, n_fft):
 class Predictor:
     def __init__(self, args):
         import onnxruntime as ort
+
         from tools.portable_runtime import _prepare_dlls
 
         _prepare_dlls()
@@ -95,8 +96,7 @@ class Predictor:
         margin = self.args.margin
         chunk_size = self.args.chunks * 44100
         assert not margin == 0, "margin cannot be zero!"
-        if margin > chunk_size:
-            margin = chunk_size
+        margin = min(margin, chunk_size)
 
         segmented_mix = {}
 

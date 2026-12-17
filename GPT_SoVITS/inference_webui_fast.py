@@ -6,27 +6,31 @@
 全部按英文识别
 全部按日文识别
 """
+
 from tools.portable_runtime import activate as activate_portable_runtime
 
 activate_portable_runtime(change_cwd=True)
 
-import psutil
 import os
+
+import psutil
+
 
 def set_high_priority():
     """把当前 Python 进程设为 HIGH_PRIORITY_CLASS"""
     if os.name != "nt":
-        return # 仅 Windows 有效
+        return  # 仅 Windows 有效
     p = psutil.Process(os.getpid())
     try:
         p.nice(psutil.HIGH_PRIORITY_CLASS)
         print("已将进程优先级设为 High")
     except psutil.AccessDenied:
         print("权限不足，无法修改优先级（请用管理员运行）")
+
+
 set_high_priority()
 import json
 import logging
-import os
 import random
 import re
 import sys
@@ -46,7 +50,7 @@ logging.getLogger("charset_normalizer").setLevel(logging.ERROR)
 logging.getLogger("torchaudio._extension").setLevel(logging.ERROR)
 
 
-infer_ttswebui = os.environ.get("infer_ttswebui", 9872)
+infer_ttswebui = os.environ.get("infer_ttswebui", "9872")
 infer_ttswebui = int(infer_ttswebui)
 is_share = os.environ.get("is_share", "False")
 is_share = eval(is_share)
@@ -61,9 +65,9 @@ bert_path = os.environ.get("bert_path", None)
 version = model_version = os.environ.get("version", "v2")
 
 import gradio as gr
+from module.models_v5 import V5_VERSIONS
 from TTS_infer_pack.text_segmentation_method import get_method
 from TTS_infer_pack.TTS import NO_PROMPT_ERROR, TTS, TTS_Config
-from module.models_v5 import V5_VERSIONS
 
 from tools.acceleration import cuda_graph_available, flash_attention_available
 from tools.assets import css, js, top_html
@@ -75,8 +79,13 @@ i18n = I18nAuto(language=language)
 
 # cache-dit (DBCache) for the DiT sampler: off by default. The UI writes here, tts_infer
 # forwards it to TTS_infer_pack; the GSV_DBCACHE* environment variables work too.
-CACHE_DIT = {"cache_dit": "off", "dbcache_fn": None, "dbcache_threshold": 0.02,
-             "dbcache_warmup": 8, "dbcache_downsample": 4}
+CACHE_DIT = {
+    "cache_dit": "off",
+    "dbcache_fn": None,
+    "dbcache_threshold": 0.02,
+    "dbcache_warmup": 8,
+    "dbcache_downsample": 4,
+}
 
 
 def update_cache_dit(mode, fn, thr, warmup, ds):
@@ -222,7 +231,7 @@ def inference(
         "cfg_rate": float(cfg_rate),
         "super_sampling": super_sampling,
     }
-    inputs.update(CACHE_DIT)   # cache-dit (DBCache), off unless the UI / env enables it
+    inputs.update(CACHE_DIT)  # cache-dit (DBCache), off unless the UI / env enables it
     try:
         for item in tts_pipeline.run(inputs):
             yield item, actual_seed
@@ -232,7 +241,7 @@ def inference(
 
 def custom_sort_key(s):
     # 使用正则表达式提取字符串中的数字部分和非数字部分
-    parts = re.split("(\d+)", s)
+    parts = re.split(r"(\d+)", s)
     # 将数字部分转换为整数，非数字部分保持不变
     parts = [int(part) if part.isdigit() else part for part in parts]
     return parts
@@ -244,7 +253,7 @@ else:
     with open("./weight.json", "w", encoding="utf-8") as file:
         json.dump({"GPT": {}, "SoVITS": {}}, file)
 
-with open("./weight.json", "r", encoding="utf-8") as file:
+with open("./weight.json", encoding="utf-8") as file:
     weight_data = file.read()
     weight_data = json.loads(weight_data)
     gpt_path = os.environ.get("gpt_path", weight_data.get("GPT", {}).get(version, GPT_names[-1]))
@@ -285,7 +294,10 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
             prompt_text_update = {"__type__": "update", "value": ""}
             prompt_language_update = {"__type__": "update", "value": i18n("中文")}
         if text_language in list(dict_language.keys()):
-            text_update, text_language_update = {"__type__": "update"}, {"__type__": "update", "value": text_language}
+            text_update, text_language_update = (
+                {"__type__": "update"},
+                {"__type__": "update", "value": text_language},
+            )
         else:
             text_update = {"__type__": "update", "value": ""}
             text_language_update = {"__type__": "update", "value": i18n("中文")}
@@ -302,11 +314,19 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
             prompt_language_update,
             text_update,
             text_language_update,
-            {"__type__": "update", "interactive": visible_sample_steps, "value": (4 if model_version == "v5turbo" else 32)},
+            {
+                "__type__": "update",
+                "interactive": visible_sample_steps,
+                "value": (4 if model_version == "v5turbo" else 32),
+            },
             {"__type__": "update", "visible": visible_inp_refs},
-            {"__type__": "update", "interactive": True if model_version not in v3v4set else False},
+            {"__type__": "update", "interactive": model_version not in v3v4set},
             {"__type__": "update", "value": i18n("模型加载中，请等待"), "interactive": False},
-            {"__type__": "update", "visible": model_version in V5_VERSIONS, "value": (1.30 if model_version == "v5dev" else 0.0)},
+            {
+                "__type__": "update",
+                "visible": model_version in V5_VERSIONS,
+                "value": (1.30 if model_version == "v5dev" else 0.0),
+            },
         )
 
     tts_pipeline.init_vits_weights(sovits_path)
@@ -317,11 +337,19 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
         prompt_language_update,
         text_update,
         text_language_update,
-        {"__type__": "update", "interactive": visible_sample_steps, "value": (4 if model_version == "v5turbo" else 32)},
+        {
+            "__type__": "update",
+            "interactive": visible_sample_steps,
+            "value": (4 if model_version == "v5turbo" else 32),
+        },
         {"__type__": "update", "visible": visible_inp_refs},
-        {"__type__": "update", "interactive": True if model_version not in v3v4set else False},
+        {"__type__": "update", "interactive": model_version not in v3v4set},
         {"__type__": "update", "value": i18n("合成语音"), "interactive": True},
-        {"__type__": "update", "visible": model_version in V5_VERSIONS, "value": (1.30 if model_version == "v5dev" else 0.0)},
+        {
+            "__type__": "update",
+            "visible": model_version in V5_VERSIONS,
+            "value": (1.30 if model_version == "v5dev" else 0.0),
+        },
     )
     with open("./weight.json") as f:
         data = f.read()
@@ -359,7 +387,10 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             SoVITS_dropdown = gr.Dropdown(
                 label=i18n("SoVITS模型列表"),
                 choices=sorted(SoVITS_names, key=custom_sort_key),
-                value=next((name for name, path in name2sovits_path.items() if path == sovits_path), sovits_path),
+                value=next(
+                    (name for name, path in name2sovits_path.items() if path == sovits_path),
+                    sovits_path,
+                ),
                 interactive=True,
             )
             refresh_button = gr.Button(i18n("刷新模型路径"), variant="primary")
@@ -373,24 +404,32 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                 inp_refs = gr.File(
                     label=i18n("辅参考音频(可选多个，或不选)"),
                     file_count="multiple",
-                    visible=True if model_version != "v3" else False,
+                    visible=model_version != "v3",
                 )
             prompt_text = gr.Textbox(label=i18n("主参考音频的文本"), value="", lines=2)
             with gr.Row():
                 prompt_language = gr.Dropdown(
-                    label=i18n("主参考音频的语种"), choices=list(dict_language.keys()), value=i18n("中文"), scale=1
+                    label=i18n("主参考音频的语种"),
+                    choices=list(dict_language.keys()),
+                    value=i18n("中文"),
+                    scale=1,
                 )
                 cfg_rate = gr.Slider(
-                    minimum=0, maximum=2, step=0.05,
-                    value=(1.30 if model_version == "v5dev" else 0.0), label="CFG",
-                    visible=model_version in V5_VERSIONS, interactive=True, scale=1,
+                    minimum=0,
+                    maximum=2,
+                    step=0.05,
+                    value=(1.30 if model_version == "v5dev" else 0.0),
+                    label="CFG",
+                    visible=model_version in V5_VERSIONS,
+                    interactive=True,
+                    scale=1,
                 )
             with gr.Column():
                 ref_text_free = gr.Checkbox(
                     label=i18n("开启无参考文本模式。不填参考文本亦相当于开启。")
                     + i18n("v3、v4、v5 均不支持无参考文本模式，请填写参考文本！"),
                     value=False,
-                    interactive=True if model_version != "v3" else False,
+                    interactive=model_version != "v3",
                     show_label=True,
                 )
                 gr.Markdown(
@@ -403,7 +442,9 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             gr.Markdown(value=i18n("*请填写需要合成的目标文本和语种模式"))
             text = gr.Textbox(label=i18n("需要合成的文本"), value="", lines=20, max_lines=20)
             text_language = gr.Dropdown(
-                label=i18n("需要合成的文本的语种"), choices=list(dict_language.keys()), value=i18n("中文")
+                label=i18n("需要合成的文本的语种"),
+                choices=list(dict_language.keys()),
+                value=i18n("中文"),
             )
 
     with gr.Group():
@@ -412,47 +453,105 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             with gr.Column():
                 with gr.Row():
                     batch_size = gr.Slider(
-                        minimum=1, maximum=200, step=1, label=i18n("batch_size"),
-                        value=1 if model_version in V5_VERSIONS else 20, interactive=True
+                        minimum=1,
+                        maximum=200,
+                        step=1,
+                        label=i18n("batch_size"),
+                        value=1 if model_version in V5_VERSIONS else 20,
+                        interactive=True,
                     )
                     sample_steps = gr.Radio(
-                        label="Euler steps (V3/V4/V5)", value=(4 if model_version == "v5turbo" else 32), choices=[4, 8, 16, 32], visible=True
+                        label="Euler steps (V3/V4/V5)",
+                        value=(4 if model_version == "v5turbo" else 32),
+                        choices=[4, 8, 16, 32],
+                        visible=True,
                     )
                 with gr.Row():
                     fragment_interval = gr.Slider(
-                        minimum=0.01, maximum=1, step=0.01, label=i18n("分段间隔(秒)"), value=0.3, interactive=True
+                        minimum=0.01,
+                        maximum=1,
+                        step=0.01,
+                        label=i18n("分段间隔(秒)"),
+                        value=0.3,
+                        interactive=True,
                     )
                     speed_factor = gr.Slider(
-                        minimum=0.6, maximum=1.65, step=0.05, label="语速", value=1.0, interactive=True
+                        minimum=0.6,
+                        maximum=1.65,
+                        step=0.05,
+                        label="语速",
+                        value=1.0,
+                        interactive=True,
                     )
                 with gr.Row():
-                    top_k = gr.Slider(minimum=1, maximum=100, step=1, label=i18n("top_k"), value=15, interactive=True)
-                    top_p = gr.Slider(minimum=0, maximum=1, step=0.05, label=i18n("top_p"), value=1, interactive=True)
+                    top_k = gr.Slider(
+                        minimum=1,
+                        maximum=100,
+                        step=1,
+                        label=i18n("top_k"),
+                        value=15,
+                        interactive=True,
+                    )
+                    top_p = gr.Slider(
+                        minimum=0,
+                        maximum=1,
+                        step=0.05,
+                        label=i18n("top_p"),
+                        value=1,
+                        interactive=True,
+                    )
                 with gr.Row():
                     temperature = gr.Slider(
-                        minimum=0, maximum=1, step=0.05, label=i18n("temperature"), value=1, interactive=True
+                        minimum=0,
+                        maximum=1,
+                        step=0.05,
+                        label=i18n("temperature"),
+                        value=1,
+                        interactive=True,
                     )
                     repetition_penalty = gr.Slider(
-                        minimum=0, maximum=2, step=0.05, label=i18n("重复惩罚"), value=1.35, interactive=True
+                        minimum=0,
+                        maximum=2,
+                        step=0.05,
+                        label=i18n("重复惩罚"),
+                        value=1.35,
+                        interactive=True,
                     )
                 with gr.Accordion(i18n("DiT 加速 cache-dit（默认关闭）"), open=False):
                     with gr.Row():
                         cache_dit_mode = gr.Dropdown(
-                            label=i18n("cache-dit"), choices=["off", "auto", "f4", "f8", "f16"],
-                            value="off", interactive=True, scale=2,
+                            label=i18n("cache-dit"),
+                            choices=["off", "auto", "f4", "f8", "f16"],
+                            value="off",
+                            interactive=True,
+                            scale=2,
                         )
                         dbcache_fn = gr.Number(label="fn", value=-1, precision=0, scale=1)
                         dbcache_threshold = gr.Number(label="thr", value=0.02, scale=1)
                         dbcache_warmup = gr.Number(label="warmup", value=8, precision=0, scale=1)
                         dbcache_downsample = gr.Number(label="ds", value=4, precision=0, scale=1)
-                    gr.Markdown(i18n("DBCache：只算前 fn 个 block，残差变化小于 thr 时跳过中间 block。"
-                                     "fn=-1 表示跟随模式（auto = 步数>=16 时 F8）。v5turbo 4 步不支持。"))
-                    for _cd in (cache_dit_mode, dbcache_fn, dbcache_threshold,
-                                dbcache_warmup, dbcache_downsample):
+                    gr.Markdown(
+                        i18n(
+                            "DBCache：只算前 fn 个 block，残差变化小于 thr 时跳过中间 block。"
+                            "fn=-1 表示跟随模式（auto = 步数>=16 时 F8）。v5turbo 4 步不支持。"
+                        )
+                    )
+                    for _cd in (
+                        cache_dit_mode,
+                        dbcache_fn,
+                        dbcache_threshold,
+                        dbcache_warmup,
+                        dbcache_downsample,
+                    ):
                         _cd.change(
                             update_cache_dit,
-                            [cache_dit_mode, dbcache_fn, dbcache_threshold,
-                             dbcache_warmup, dbcache_downsample],
+                            [
+                                cache_dit_mode,
+                                dbcache_fn,
+                                dbcache_threshold,
+                                dbcache_warmup,
+                                dbcache_downsample,
+                            ],
                         )
 
             with gr.Column():
@@ -472,16 +571,24 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                         scale=1,
                     )
                     super_sampling = gr.Checkbox(
-                        label=i18n("音频超采样(仅对V3生效))"), value=False, interactive=True, show_label=True
+                        label=i18n("音频超采样(仅对V3生效))"),
+                        value=False,
+                        interactive=True,
+                        show_label=True,
                     )
 
                 with gr.Row():
                     use_cuda_graph = gr.Checkbox(
-                        label="CUDA Graph", value=graph_available, visible=graph_available, interactive=graph_available
+                        label="CUDA Graph",
+                        value=graph_available,
+                        visible=graph_available,
+                        interactive=graph_available,
                     )
                     use_flash_attention = gr.Checkbox(
-                        label="flash_attn加速", value=flash_attn_supported, visible=flash_attn_supported,
-                        interactive=flash_attn_supported
+                        label="flash_attn加速",
+                        value=flash_attn_supported,
+                        visible=flash_attn_supported,
+                        interactive=flash_attn_supported,
                     )
                     split_bucket = gr.Checkbox(
                         label=i18n("数据分桶(并行推理时会降低一点计算量)"),
@@ -545,7 +652,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                 inference_button,
                 cfg_rate,
             ],
-        )  #
+        )
         GPT_dropdown.change(change_gpt_weights, [GPT_dropdown], [])
 
     with gr.Group():

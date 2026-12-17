@@ -2,10 +2,9 @@ import math
 from pathlib import Path
 
 import mlx.core as mx
-import mlx.nn as nn
 import torch
+from mlx import nn
 from transformers import BertConfig
-
 
 Array = mx.array
 Tensor = torch.Tensor

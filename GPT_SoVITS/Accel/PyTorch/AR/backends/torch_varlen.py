@@ -14,7 +14,6 @@ from ..t2s_model_abc import (
     TransformerDecoderABC,
 )
 
-
 Tensor = torch.Tensor
 
 
@@ -37,11 +36,11 @@ class Attention(AttentionABC):
         k = k.view(bsz, seqlen, self.n_head, self.head_dim)
         v = v.view(bsz, seqlen, self.n_head, self.head_dim)
 
-        q, k, v = map(lambda x: x.transpose(1, 2), (q, k, v))
+        q, k, v = (x.transpose(1, 2) for x in (q, k, v))
 
         k, v = self.kv_class.update(input_pos, k, v, kv_cache)
 
-        q, k, v = map(lambda x: x[..., :max_idx, :], (q, k, v))
+        q, k, v = (x[..., :max_idx, :] for x in (q, k, v))
 
         mask = attn_mask[..., :max_idx]
 

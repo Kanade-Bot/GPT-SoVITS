@@ -1,4 +1,13 @@
+import logging
 import os
+
+import librosa
+import numpy as np
+import soundfile
+import torch
+import torch._dynamo.config
+import torchaudio
+import uvicorn
 from export_torch_script import (
     T2SModel,
     get_raw_t2s_model,
@@ -6,22 +15,11 @@ from export_torch_script import (
     spectrogram_torch,
 )
 from f5_tts.model.backbones.dit import DiT
-from inference_webui import get_phones_and_bert
-import librosa
+from inference_webui import get_phones_and_bert, get_spepc, norm_spec, resample, ssl_model
+from librosa.filters import mel as librosa_mel_fn
 from module import commons
 from module.mel_processing import mel_spectrogram_torch
 from module.models_onnx import CFM, Generator, SynthesizerTrnV3
-import numpy as np
-import torch._dynamo.config
-import torchaudio
-import logging
-import uvicorn
-import torch
-import soundfile
-from librosa.filters import mel as librosa_mel_fn
-
-
-from inference_webui import get_spepc, norm_spec, resample, ssl_model
 
 logging.config.dictConfig(uvicorn.config.LOGGING_CONFIG)
 logger = logging.getLogger("uvicorn")
@@ -178,29 +176,25 @@ class ExportCFM(torch.nn.Module):
 
 mel_fn = lambda x: mel_spectrogram_torch(
     x,
-    **{
-        "n_fft": 1024,
-        "win_size": 1024,
-        "hop_size": 256,
-        "num_mels": 100,
-        "sampling_rate": 24000,
-        "fmin": 0,
-        "fmax": None,
-        "center": False,
-    },
+    n_fft=1024,
+    win_size=1024,
+    hop_size=256,
+    num_mels=100,
+    sampling_rate=24000,
+    fmin=0,
+    fmax=None,
+    center=False,
 )
 mel_fn_v4 = lambda x: mel_spectrogram_torch(
     x,
-    **{
-        "n_fft": 1280,
-        "win_size": 1280,
-        "hop_size": 320,
-        "num_mels": 100,
-        "sampling_rate": 32000,
-        "fmin": 0,
-        "fmax": None,
-        "center": False,
-    },
+    n_fft=1280,
+    win_size=1280,
+    hop_size=320,
+    num_mels=100,
+    sampling_rate=32000,
+    fmin=0,
+    fmax=None,
+    center=False,
 )
 
 spec_min = -12
@@ -532,7 +526,8 @@ def init_hifigan():
     hifigan_model.eval()
     hifigan_model.remove_weight_norm()
     state_dict_g = torch.load(
-        "%s/GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth" % (now_dir,), map_location="cpu"
+        "%s/GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth" % (now_dir,),
+        map_location="cpu",
     )
     print("loading vocoder", hifigan_model.load_state_dict(state_dict_g))
     if is_half == True:
@@ -567,7 +562,7 @@ class DictToAttrRecursive(dict):
     def __setattr__(self, key, value):
         if isinstance(value, dict):
             value = DictToAttrRecursive(value)
-        super(DictToAttrRecursive, self).__setitem__(key, value)
+        super().__setitem__(key, value)
         super().__setattr__(key, value)
 
     def __delattr__(self, item):
@@ -675,7 +670,15 @@ def export_cfm(
         mu.shape,
     )
 
-    print("cfm input dtypes:", x.dtype, prompt_x.dtype, x_lens.dtype, t_tensor.dtype, d_tensor.dtype, mu.dtype)
+    print(
+        "cfm input dtypes:",
+        x.dtype,
+        prompt_x.dtype,
+        x_lens.dtype,
+        t_tensor.dtype,
+        d_tensor.dtype,
+        mu.dtype,
+    )
 
     estimator: ExportDiT = torch.jit.trace(
         cfm.estimator,
@@ -726,7 +729,6 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
 
     hps = sovits.hps
     # ref_wav_path = "onnx/ad/ref.wav"
-    speed = 1.0
     sample_steps = 8
     dtype = torch.float16 if is_half == True else torch.float32
     refer = get_spepc(hps, ref_wav_path).to(device).to(dtype)
@@ -936,7 +938,6 @@ def test_export(
 ):
     # hps = sovits.hps
     ref_wav_path = "onnx/ad/ref.wav"
-    speed = 1.0
     sample_steps = 8
 
     dtype = torch.float16 if is_half == True else torch.float32
@@ -1054,10 +1055,7 @@ def test_export(
 ):
     # hps = sovits.hps
     ref_wav_path = "onnx/ad/ref.wav"
-    speed = 1.0
     sample_steps = torch.LongTensor([16])
-
-    dtype = torch.float16 if is_half == True else torch.float32
 
     zero_wav = np.zeros(
         int(out_sr * 0.3),

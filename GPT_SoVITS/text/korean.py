@@ -1,12 +1,12 @@
 # reference: https://github.com/ORI-Muchim/MB-iSTFT-VITS-Korean/blob/main/text/korean.py
 
-import re
-from jamo import h2j, j2hcj
-import ko_pron
-from g2pk2 import G2p
-
 import importlib
 import os
+import re
+
+import ko_pron
+from g2pk2 import G2p
+from jamo import h2j, j2hcj
 
 # 防止win下无法读取模型
 if os.name == "nt":
@@ -22,6 +22,7 @@ if os.name == "nt":
                 installpath = spam_spec.submodule_search_locations[0]
                 if not (re.match(r"^[A-Za-z0-9_/\\:.\-]*$", installpath)):
                     import sys
+
                     from eunjeon import Mecab as _Mecab
 
                     class Mecab(_Mecab):
@@ -191,12 +192,12 @@ def hangul_number(num, sino=True):
 
     digits = "123456789"
     names = "일이삼사오육칠팔구"
-    digit2name = {d: n for d, n in zip(digits, names)}
+    digit2name = dict(zip(digits, names))
 
     modifiers = "한 두 세 네 다섯 여섯 일곱 여덟 아홉"
     decimals = "열 스물 서른 마흔 쉰 예순 일흔 여든 아흔"
-    digit2mod = {d: mod for d, mod in zip(digits, modifiers.split())}
-    digit2dec = {d: dec for d, dec in zip(digits, decimals.split())}
+    digit2mod = dict(zip(digits, modifiers.split()))
+    digit2dec = dict(zip(digits, decimals.split()))
 
     spelledout = []
     for i, digit in enumerate(num):
@@ -207,11 +208,10 @@ def hangul_number(num, sino=True):
             elif i == 1:
                 name = digit2name.get(digit, "") + "십"
                 name = name.replace("일십", "십")
-        else:
-            if i == 0:
-                name = digit2mod.get(digit, "")
-            elif i == 1:
-                name = digit2dec.get(digit, "")
+        elif i == 0:
+            name = digit2mod.get(digit, "")
+        elif i == 1:
+            name = digit2dec.get(digit, "")
         if digit == "0":
             if i % 4 == 0:
                 last_three = spelledout[-min(3, len(spelledout)) :]

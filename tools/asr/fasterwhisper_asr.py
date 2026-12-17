@@ -15,27 +15,27 @@ from tools.my_utils import load_cudnn
 
 # fmt: off
 language_code_list = [
-    "af", "am", "ar", "as", "az", 
-    "ba", "be", "bg", "bn", "bo", 
-    "br", "bs", "ca", "cs", "cy", 
-    "da", "de", "el", "en", "es", 
-    "et", "eu", "fa", "fi", "fo", 
-    "fr", "gl", "gu", "ha", "haw", 
-    "he", "hi", "hr", "ht", "hu", 
-    "hy", "id", "is", "it", "ja", 
-    "jw", "ka", "kk", "km", "kn", 
-    "ko", "la", "lb", "ln", "lo", 
-    "lt", "lv", "mg", "mi", "mk", 
-    "ml", "mn", "mr", "ms", "mt", 
-    "my", "ne", "nl", "nn", "no", 
-    "oc", "pa", "pl", "ps", "pt", 
-    "ro", "ru", "sa", "sd", "si", 
-    "sk", "sl", "sn", "so", "sq", 
-    "sr", "su", "sv", "sw", "ta", 
-    "te", "tg", "th", "tk", "tl", 
-    "tr", "tt", "uk", "ur", "uz", 
+    "af", "am", "ar", "as", "az",
+    "ba", "be", "bg", "bn", "bo",
+    "br", "bs", "ca", "cs", "cy",
+    "da", "de", "el", "en", "es",
+    "et", "eu", "fa", "fi", "fo",
+    "fr", "gl", "gu", "ha", "haw",
+    "he", "hi", "hr", "ht", "hu",
+    "hy", "id", "is", "it", "ja",
+    "jw", "ka", "kk", "km", "kn",
+    "ko", "la", "lb", "ln", "lo",
+    "lt", "lv", "mg", "mi", "mk",
+    "ml", "mn", "mr", "ms", "mt",
+    "my", "ne", "nl", "nn", "no",
+    "oc", "pa", "pl", "ps", "pt",
+    "ro", "ru", "sa", "sd", "si",
+    "sk", "sl", "sn", "so", "sq",
+    "sr", "su", "sv", "sw", "ta",
+    "te", "tg", "th", "tk", "tl",
+    "tr", "tt", "uk", "ur", "uz",
     "vi", "yi", "yo", "zh", "yue",
-    "auto"] 
+    "auto"]
 # fmt: on
 
 
@@ -118,7 +118,7 @@ def execute_asr(input_folder, output_folder, model_path, language, precision):
                 audio=file_path,
                 beam_size=5,
                 vad_filter=True,
-                vad_parameters=dict(min_silence_duration_ms=700),
+                vad_parameters={"min_silence_duration_ms": 700},
                 language=language,
             )
             text = ""

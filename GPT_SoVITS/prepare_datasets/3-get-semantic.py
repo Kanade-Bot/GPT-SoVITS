@@ -29,12 +29,13 @@ else:
 import torch
 
 is_half = eval(os.environ.get("is_half", "True")) and torch.cuda.is_available()
-import traceback
 import sys
+import traceback
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
 import logging
+
 import utils
 
 if version != "v3":
@@ -99,7 +100,7 @@ if os.path.exists(semantic_path) == False:
         semantic = " ".join([str(i) for i in codes[0, 0, :].tolist()])
         lines.append("%s\t%s" % (wav_name, semantic))
 
-    with open(inp_text, "r", encoding="utf8") as f:
+    with open(inp_text, encoding="utf8") as f:
         lines = f.read().strip("\n").split("\n")
 
     lines1 = []

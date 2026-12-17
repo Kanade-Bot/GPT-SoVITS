@@ -8,17 +8,18 @@ To alleviate this problem, we propose an improved ERes2NetV2 by pruning redundan
 both the model parameters and its computational cost.
 """
 
-import torch
 import math
-import torch.nn as nn
-import torch.nn.functional as F
+
 import pooling_layers as pooling_layers
+import torch
+import torch.nn.functional as F
 from fusion import AFF
+from torch import nn
 
 
 class ReLU(nn.Hardtanh):
     def __init__(self, inplace=False):
-        super(ReLU, self).__init__(0, 20, inplace)
+        super().__init__(0, 20, inplace)
 
     def __repr__(self):
         inplace_str = "inplace" if self.inplace else ""
@@ -27,8 +28,8 @@ class ReLU(nn.Hardtanh):
 
 class BasicBlockERes2NetV2(nn.Module):
     def __init__(self, in_planes, planes, stride=1, baseWidth=26, scale=2, expansion=2):
-        super(BasicBlockERes2NetV2, self).__init__()
-        width = int(math.floor(planes * (baseWidth / 64.0)))
+        super().__init__()
+        width = math.floor(planes * (baseWidth / 64.0))
         self.conv1 = nn.Conv2d(in_planes, width * scale, kernel_size=1, stride=stride, bias=False)
         self.bn1 = nn.BatchNorm2d(width * scale)
         self.nums = scale
@@ -36,7 +37,7 @@ class BasicBlockERes2NetV2(nn.Module):
 
         convs = []
         bns = []
-        for i in range(self.nums):
+        for _i in range(self.nums):
             convs.append(nn.Conv2d(width, width, kernel_size=3, padding=1, bias=False))
             bns.append(nn.BatchNorm2d(width))
         self.convs = nn.ModuleList(convs)
@@ -86,8 +87,8 @@ class BasicBlockERes2NetV2(nn.Module):
 
 class BasicBlockERes2NetV2AFF(nn.Module):
     def __init__(self, in_planes, planes, stride=1, baseWidth=26, scale=2, expansion=2):
-        super(BasicBlockERes2NetV2AFF, self).__init__()
-        width = int(math.floor(planes * (baseWidth / 64.0)))
+        super().__init__()
+        width = math.floor(planes * (baseWidth / 64.0))
         self.conv1 = nn.Conv2d(in_planes, width * scale, kernel_size=1, stride=stride, bias=False)
         self.bn1 = nn.BatchNorm2d(width * scale)
         self.nums = scale
@@ -96,10 +97,10 @@ class BasicBlockERes2NetV2AFF(nn.Module):
         convs = []
         fuse_models = []
         bns = []
-        for i in range(self.nums):
+        for _i in range(self.nums):
             convs.append(nn.Conv2d(width, width, kernel_size=3, padding=1, bias=False))
             bns.append(nn.BatchNorm2d(width))
-        for j in range(self.nums - 1):
+        for _j in range(self.nums - 1):
             fuse_models.append(AFF(channels=width, r=4))
 
         self.convs = nn.ModuleList(convs)
@@ -164,7 +165,7 @@ class ERes2NetV2(nn.Module):
         pooling_func="TSTP",
         two_emb_layer=False,
     ):
-        super(ERes2NetV2, self).__init__()
+        super().__init__()
         self.in_planes = m_channels
         self.feat_dim = feat_dim
         self.embedding_size = embedding_size
@@ -234,8 +235,7 @@ class ERes2NetV2(nn.Module):
             out = self.seg_bn_1(out)
             embed_b = self.seg_2(out)
             return embed_b
-        else:
-            return embed_a
+        return embed_a
 
     def forward3(self, x):
         x = x.permute(0, 2, 1)  # (B,T,F) => (B,F,T)

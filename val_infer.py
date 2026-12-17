@@ -43,9 +43,7 @@ TAG = f"gpte{args.gpt[1:]}_sovits{args.sovits}"
 
 # ---------- 读验证集清单 ----------
 lines = [
-    l
-    for l in (LOCAL / "dataset/kanade_val/kanade_val.list").read_text(encoding="utf-8").splitlines()
-    if l.strip()
+    l for l in (LOCAL / "dataset/kanade_val/kanade_val.list").read_text(encoding="utf-8").splitlines() if l.strip()
 ]
 entries = []
 for l in lines:

@@ -33,7 +33,7 @@ class MultiheadAttention(Module):
         dtype=None,
     ) -> None:
         factory_kwargs = {"device": device, "dtype": dtype}
-        super(MultiheadAttention, self).__init__()
+        super().__init__()
         self.embed_dim = embed_dim
         self.kdim = kdim if kdim is not None else embed_dim
         self.vdim = vdim if vdim is not None else embed_dim
@@ -95,23 +95,22 @@ class MultiheadAttention(Module):
         else:
             if not self._qkv_same_embed_dim:
                 raise NotImplementedError
+            self.in_proj_linear = linear1_cls(
+                embed_dim,
+                3 * embed_dim,
+                bias=bias,
+                **factory_kwargs,
+            )
+            self.in_proj_weight = self.in_proj_linear.weight
+
+            self.register_parameter("q_proj_weight", None)
+            self.register_parameter("k_proj_weight", None)
+            self.register_parameter("v_proj_weight", None)
+
+            if bias:
+                self.in_proj_bias = self.in_proj_linear.bias
             else:
-                self.in_proj_linear = linear1_cls(
-                    embed_dim,
-                    3 * embed_dim,
-                    bias=bias,
-                    **factory_kwargs,
-                )
-                self.in_proj_weight = self.in_proj_linear.weight
-
-                self.register_parameter("q_proj_weight", None)
-                self.register_parameter("k_proj_weight", None)
-                self.register_parameter("v_proj_weight", None)
-
-                if bias:
-                    self.in_proj_bias = self.in_proj_linear.bias
-                else:
-                    self.register_parameter("in_proj_bias", None)
+                self.register_parameter("in_proj_bias", None)
 
             self.out_proj = linear2_cls(
                 embed_dim,
@@ -149,7 +148,7 @@ class MultiheadAttention(Module):
         if "_qkv_same_embed_dim" not in state:
             state["_qkv_same_embed_dim"] = True
 
-        super(MultiheadAttention, self).__setstate__(state)
+        super().__setstate__(state)
 
     def forward(
         self,
@@ -162,7 +161,6 @@ class MultiheadAttention(Module):
         average_attn_weights: bool = True,
         cache=None,
     ) -> Tuple[Tensor, Optional[Tensor]]:
-        any_nested = query.is_nested or key.is_nested or value.is_nested
         query = key = value = query.transpose(1, 0)
         attn_output = multi_head_attention_forward_patched(
             query,

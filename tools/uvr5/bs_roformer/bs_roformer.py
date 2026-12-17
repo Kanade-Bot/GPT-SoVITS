@@ -1,21 +1,20 @@
+import itertools
 from functools import partial
+from typing import Callable, Optional, Tuple
 
 import torch
-from torch import nn
-from torch.nn import Module, ModuleList
 import torch.nn.functional as F
+from einops import pack, rearrange, unpack
+from einops.layers.torch import Rearrange
 
-from bs_roformer.attend import Attend
-from torch.utils.checkpoint import checkpoint
-
-from typing import Tuple, Optional, Callable
 # from beartype.typing import Tuple, Optional, List, Callable
 # from beartype import beartype
-
 from rotary_embedding_torch import RotaryEmbedding
+from torch import nn
+from torch.nn import Module, ModuleList
+from torch.utils.checkpoint import checkpoint
 
-from einops import rearrange, pack, unpack
-from einops.layers.torch import Rearrange
+from bs_roformer.attend import Attend
 
 # helper functions
 
@@ -121,7 +120,8 @@ class LinearAttention(Module):
         self.norm = RMSNorm(dim)
 
         self.to_qkv = nn.Sequential(
-            nn.Linear(dim, dim_inner * 3, bias=False), Rearrange("b n (qkv h d) -> qkv b h d n", qkv=3, h=heads)
+            nn.Linear(dim, dim_inner * 3, bias=False),
+            Rearrange("b n (qkv h d) -> qkv b h d n", qkv=3, h=heads),
         )
 
         self.temperature = nn.Parameter(torch.ones(heads, 1, 1))
@@ -219,7 +219,7 @@ def MLP(dim_in, dim_out, dim_hidden=None, depth=1, activation=nn.Tanh):
     net = []
     dims = (dim_in, *((dim_hidden,) * (depth - 1)), dim_out)
 
-    for ind, (layer_dim_in, layer_dim_out) in enumerate(zip(dims[:-1], dims[1:])):
+    for ind, (layer_dim_in, layer_dim_out) in enumerate(itertools.pairwise(dims)):
         is_last = ind == (len(dims) - 2)
 
         net.append(nn.Linear(layer_dim_in, layer_dim_out))
@@ -241,8 +241,6 @@ class MaskEstimator(Module):
         dim_hidden = dim * mlp_expansion_factor
 
         for dim_in in dim_inputs:
-            net = []
-
             mlp = nn.Sequential(MLP(dim, dim_in * 2, dim_hidden=dim_hidden, depth=depth), nn.GLU(dim=-1))
 
             self.to_freqs.append(mlp)
@@ -373,15 +371,15 @@ class BSRoformer(Module):
 
         self.layers = ModuleList([])
 
-        transformer_kwargs = dict(
-            dim=dim,
-            heads=heads,
-            dim_head=dim_head,
-            attn_dropout=attn_dropout,
-            ff_dropout=ff_dropout,
-            flash_attn=flash_attn,
-            norm_output=False,
-        )
+        transformer_kwargs = {
+            "dim": dim,
+            "heads": heads,
+            "dim_head": dim_head,
+            "attn_dropout": attn_dropout,
+            "ff_dropout": ff_dropout,
+            "flash_attn": flash_attn,
+            "norm_output": False,
+        }
 
         time_rotary_embed = RotaryEmbedding(dim=dim_head)
         freq_rotary_embed = RotaryEmbedding(dim=dim_head)
@@ -391,23 +389,37 @@ class BSRoformer(Module):
             if linear_transformer_depth > 0:
                 tran_modules.append(Transformer(depth=linear_transformer_depth, linear_attn=True, **transformer_kwargs))
             tran_modules.append(
-                Transformer(depth=time_transformer_depth, rotary_embed=time_rotary_embed, **transformer_kwargs)
+                Transformer(
+                    depth=time_transformer_depth,
+                    rotary_embed=time_rotary_embed,
+                    **transformer_kwargs,
+                )
             )
             tran_modules.append(
-                Transformer(depth=freq_transformer_depth, rotary_embed=freq_rotary_embed, **transformer_kwargs)
+                Transformer(
+                    depth=freq_transformer_depth,
+                    rotary_embed=freq_rotary_embed,
+                    **transformer_kwargs,
+                )
             )
             self.layers.append(nn.ModuleList(tran_modules))
 
         self.final_norm = RMSNorm(dim)
 
-        self.stft_kwargs = dict(
-            n_fft=stft_n_fft, hop_length=stft_hop_length, win_length=stft_win_length, normalized=stft_normalized
-        )
+        self.stft_kwargs = {
+            "n_fft": stft_n_fft,
+            "hop_length": stft_hop_length,
+            "win_length": stft_win_length,
+            "normalized": stft_normalized,
+        }
 
         self.stft_window_fn = partial(default(stft_window_fn, torch.hann_window), stft_win_length)
 
         freqs = torch.stft(
-            torch.randn(1, 4096), **self.stft_kwargs, window=torch.ones(stft_win_length), return_complex=True
+            torch.randn(1, 4096),
+            **self.stft_kwargs,
+            window=torch.ones(stft_win_length),
+            return_complex=True,
         ).shape[1]
 
         assert len(freqs_per_bands) > 1
@@ -438,7 +450,10 @@ class BSRoformer(Module):
         self.multi_stft_n_fft = stft_n_fft
         self.multi_stft_window_fn = multi_stft_window_fn
 
-        self.multi_stft_kwargs = dict(hop_length=multi_stft_hop_size, normalized=multi_stft_normalized)
+        self.multi_stft_kwargs = {
+            "hop_length": multi_stft_hop_size,
+            "normalized": multi_stft_normalized,
+        }
 
     def forward(self, raw_audio, target=None, return_loss_breakdown=False):
         """
@@ -456,7 +471,7 @@ class BSRoformer(Module):
         device = raw_audio.device
 
         # defining whether model is loaded on MPS (MacOS GPU accelerator)
-        x_is_mps = True if device.type == "mps" else False
+        x_is_mps = device.type == "mps"
 
         if raw_audio.ndim == 2:
             raw_audio = rearrange(raw_audio, "b t -> b 1 t")
@@ -569,7 +584,11 @@ class BSRoformer(Module):
         # same as torch.stft() fix for MacOS MPS above
         try:
             recon_audio = torch.istft(
-                stft_repr, **self.stft_kwargs, window=stft_window, return_complex=False, length=raw_audio.shape[-1]
+                stft_repr,
+                **self.stft_kwargs,
+                window=stft_window,
+                return_complex=False,
+                length=raw_audio.shape[-1],
             )
         except:
             recon_audio = torch.istft(

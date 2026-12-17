@@ -10,11 +10,11 @@ from collections.abc import Callable, MutableSequence
 from typing import TYPE_CHECKING, Any, Literal, Optional
 
 import mlx.core as mx
-import mlx.nn as nn
+from mlx import nn
 from mlx.core import Dtype
 
-from .structs_mlx import KVCache, KVCacheProtocol, T2SSessionMLX as T2SSession
-
+from .structs_mlx import KVCache, KVCacheProtocol
+from .structs_mlx import T2SSessionMLX as T2SSession
 
 if TYPE_CHECKING:
     from .runner_mlx import ModelRunner
@@ -347,7 +347,7 @@ class T2SDecoderABC(nn.Module, ABC):
         self.max_seq_length = max_seq_length
         self.max_batch_size = max_batch_size
         self.EOS = EOS
-        assert self.EOS == self.vocab_size - 1
+        assert self.vocab_size - 1 == self.EOS
 
         self.bert_proj = nn.Linear(1024, self.embedding_dim)
         self.ar_predict_layer = nn.Linear(self.hidden_dim, self.vocab_size, bias=False)
@@ -403,7 +403,7 @@ class T2SDecoderABC(nn.Module, ABC):
             bert_features[0].dtype,
         )
 
-        bert_features = list(map(lambda x: x.swapaxes(0, 1), bert_features))
+        bert_features = [x.swapaxes(0, 1) for x in bert_features]
 
         y_len = y.shape[1]
         y_emb = self.ar_audio_embedding(y)

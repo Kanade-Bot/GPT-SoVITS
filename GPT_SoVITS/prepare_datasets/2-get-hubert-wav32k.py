@@ -1,7 +1,5 @@
-# -*- coding: utf-8 -*-
-
-import sys
 import os
+import sys
 
 inp_text = os.environ.get("inp_text")
 inp_wav_dir = os.environ.get("inp_wav_dir")
@@ -19,13 +17,14 @@ import torch
 is_half = eval(os.environ.get("is_half", "True")) and torch.cuda.is_available()
 
 import traceback
+
+import librosa
 import numpy as np
 from scipy.io import wavfile
-import librosa
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
-from tools.my_utils import load_audio, clean_path
+import shutil
 
 # from config import cnhubert_base_path
 # cnhubert.cnhubert_base_path=cnhubert_base_path
@@ -37,9 +36,9 @@ from tools.my_utils import load_audio, clean_path
 # os.environ["CUDA_VISIBLE_DEVICES"]=sys.argv[6]
 # cnhubert.cnhubert_base_path=sys.argv[7]
 # opt_dir="/data/docker/liujing04/gpt-vits/fine_tune_dataset/%s"%exp_name
-
 from time import time as ttime
-import shutil
+
+from tools.my_utils import clean_path, load_audio
 
 
 def my_save(fea, path):  #####fix issue: torch.save doesn't support chinese path
@@ -105,7 +104,7 @@ def name2go(wav_name, wav_path):
     my_save(ssl, hubert_path)
 
 
-with open(inp_text, "r", encoding="utf8") as f:
+with open(inp_text, encoding="utf8") as f:
     lines = f.read().strip("\n").split("\n")
 
 for line in lines[int(i_part) :: int(all_parts)]:

@@ -1,8 +1,8 @@
 import os
 
 import torch
-from module.models import CFM
 
+from module.models import CFM
 
 V5_TEMPERATURE = 0.875
 V5_REFERENCE_ANCHOR = 1.0
@@ -19,13 +19,14 @@ class CFMV5(CFM):
         self.use_step_embedding = False
         self.cfg_drop_text = False
         self.noise_temperature = V5_TEMPERATURE
-        self.use_static_cache = os.environ.get(
-            "GSVV5_CFM_STATIC_CACHE", os.environ.get("GSVV4_CFM_STATIC_CACHE", "1")
-        ) != "0"
+        self.use_static_cache = (
+            os.environ.get("GSVV5_CFM_STATIC_CACHE", os.environ.get("GSVV4_CFM_STATIC_CACHE", "1")) != "0"
+        )
 
     @torch.inference_mode()
-    def inference(self, mu, x_lens, prompt, n_timesteps, temperature=V5_TEMPERATURE,
-                  inference_cfg_rate=1.30, generator=None):
+    def inference(
+        self, mu, x_lens, prompt, n_timesteps, temperature=V5_TEMPERATURE, inference_cfg_rate=1.30, generator=None
+    ):
         return super().inference(mu, x_lens, prompt, n_timesteps, temperature, inference_cfg_rate, generator=generator)
 
     def forward(self, x1, x_lens, prompt_lens, mu, use_grad_ckpt):
@@ -39,7 +40,12 @@ class CFMV5(CFM):
             prompt[i, :, : prompt_lens[i]] = x1[i, :, : prompt_lens[i]]
             xt[i, :, : prompt_lens[i]] = 0
         vt_pred = self.estimator(
-            xt, prompt, x_lens, t, text0=mu, use_grad_ckpt=use_grad_ckpt,
+            xt,
+            prompt,
+            x_lens,
+            t,
+            text0=mu,
+            use_grad_ckpt=use_grad_ckpt,
         ).transpose(2, 1)
         loss = 0
         for i in range(b):
@@ -48,8 +54,7 @@ class CFMV5(CFM):
 
 
 @torch.inference_mode()
-def synthesize_v5_mel(model, reference_features, target_features, reference_mel,
-                      sample_steps=None, cfg_rate=None):
+def synthesize_v5_mel(model, reference_features, target_features, reference_mel, sample_steps=None, cfg_rate=None):
     steps = (4 if model.version == "v5turbo" else 32) if sample_steps is None else int(sample_steps)
     cfg = (1.30 if model.version == "v5dev" else 0.0) if cfg_rate is None else float(cfg_rate)
     reference_frames = min(reference_mel.shape[-1], reference_features.shape[-1])
@@ -63,21 +68,24 @@ def synthesize_v5_mel(model, reference_features, target_features, reference_mel,
     rolling_features = reference_features
     results = []
     for index, start in enumerate(range(0, target_features.shape[-1], chunk_frames)):
-        target = target_features[..., start:start + chunk_frames]
+        target = target_features[..., start : start + chunk_frames]
         if index == 0:
             prompt = original_mel
             features = original_features
         else:
-            tail = min(V5_ROLLING_TAIL_FRAMES, reference_frames,
-                       rolling_mel.shape[-1], rolling_features.shape[-1])
+            tail = min(V5_ROLLING_TAIL_FRAMES, reference_frames, rolling_mel.shape[-1], rolling_features.shape[-1])
             prefix = reference_frames - tail
             prompt = torch.cat((original_mel[..., :prefix], rolling_mel[..., -tail:]), dim=-1)
             features = torch.cat((original_features[..., :prefix], rolling_features[..., -tail:]), dim=-1)
         mu = torch.cat((features, target), dim=-1).transpose(2, 1)
         lengths = torch.full((mu.shape[0],), mu.shape[1], dtype=torch.long, device=mu.device)
         generated = model.cfm.inference(
-            mu, lengths, prompt, steps, inference_cfg_rate=cfg,
-        )[..., prompt.shape[-1]:]
+            mu,
+            lengths,
+            prompt,
+            steps,
+            inference_cfg_rate=cfg,
+        )[..., prompt.shape[-1] :]
         results.append(generated)
         rolling_mel = generated[..., -reference_frames:].to(reference_mel.dtype)
         rolling_features = target[..., -reference_frames:]

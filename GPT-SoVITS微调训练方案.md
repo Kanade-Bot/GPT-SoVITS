@@ -28,30 +28,27 @@
 
 | 项目 | 要求 |
 |---|---|
-| Python | 3.10 或 3.11（官方测试环境） |
-| PyTorch | 2.5.1 + CUDA 12.x（其他 2.x + 对应 CUDA 亦可） |
-| GPT-SoVITS | 选定 tag 的整合包或源码，装在**全英文路径**下 |
+| Python | 3.11 或 3.12（仓库 `.python-version` 固定为 3.12；uv 可自动下载；3.13+ 韩文前端依赖没有 wheel） |
+| uv | ≥ 0.13（全部依赖版本锁在 `uv.lock`） |
+| PyTorch | 随设备分组锁定：cu132 = 2.15（需支持 CUDA 13.2 的驱动）/ cu126 = 2.14（CUDA 12.x 旧驱动）/ cu128 = 2.11 |
+| GPT-SoVITS | 本仓库源码，装在**全英文路径**下 |
 | FFmpeg | 音频转码用（整合包自带；数据提取脚本也依赖 ffmpeg/ffprobe） |
 
-安装（源码方式）：
+安装（在仓库根目录，按显卡驱动二选一；会在根目录创建 `.venv/`）：
 
 ```bash
-conda create -n GPTSoVits python=3.10
-conda activate GPTSoVits
-bash install.sh --device CU126 --source HF-Mirror
+uv sync --group cu132     # torch 最新；nvidia-smi 右上角显示 CUDA Version >= 13.2 时用
+uv sync --group cu126     # 驱动只支持 CUDA 12.x 时用
 ```
 
-Windows 用户建议直接用官方整合包，解压即用。用源码加 venv 也可以：
+Linux / macOS 纯 CPU 推理机（部署机）用 `uv sync --group cpu`。注意：不带 `--group` 的 `uv sync` 是精确同步，会把 torch 等分组内的包从 `.venv` 里删掉；`uv run ruff ...` 这类命令不受影响（uv run 只做增量同步），跑项目脚本则统一用 `.venv` 里的解释器或 `uv run --no-sync python ...`。
 
-1. 安装 Python 3.10 或 3.11（不要用 3.13+），创建 venv
-2. 安装依赖：
-   ```bash
-   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu126
-   pip install -r requirements.txt
-   ```
-   - 国内网络慢，pytorch wheel 可以换上海交大镜像
-   - `opencc` 编译失败（需要 MSVC）：先从 `requirements.txt` 删掉 `--no-binary=opencc` 这一行重试；仍失败就改用 `pip install opencc-python-reimplemented`（import 名相同）
-3. 验证：`python -c "import torch; print(torch.cuda.is_available())"` 输出 `True`
+Windows 注意事项：
+
+1. `pyopenjtalk`、`jieba_fast` 只有源码包，需要 [VS Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)（MSVC）编译；`cmake` 由 uv 自动作为构建依赖拉取
+2. 运行统一用 `.venv\Scripts\python.exe`（`kanade_pipeline.py` / `kanade_infer.py` 已按此路径写死）
+3. 验证：`.venv\Scripts\python.exe -c "import torch; print(torch.cuda.is_available())"` 输出 `True`
+4. 代码检查 / 格式化：`uv run ruff check .`、`uv run ruff format .`（ruff 在 dev 分组，默认已装）
 
 ### 1.2 预训练底模（训练必需）
 

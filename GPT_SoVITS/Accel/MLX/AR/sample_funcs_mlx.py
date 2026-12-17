@@ -3,7 +3,6 @@ from typing import Protocol
 
 import mlx.core as mx
 
-
 Array = mx.array
 
 

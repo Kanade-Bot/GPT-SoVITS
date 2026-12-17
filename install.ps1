@@ -206,25 +206,35 @@ if ($DownloadUVR5) {
     }
 }
 
-switch ($Device) {
-    "CU128" {
-        Write-Info "Installing PyTorch For CUDA 12.8..."
-        Invoke-Pip torch torchcodec --index-url "https://download.pytorch.org/whl/cu128"
-    }
-    "CU126" {
-        Write-Info "Installing PyTorch For CUDA 12.6..."
-        Invoke-Pip torch torchcodec --index-url "https://download.pytorch.org/whl/cu126"
-    }
-    "CPU" {
-        Write-Info "Installing PyTorch For CPU..."
-        Invoke-Pip torch torchcodec --index-url "https://download.pytorch.org/whl/cpu"
-    }
+# uv.lock only covers Python 3.11-3.12 (python-mecab-ko has no wheels for newer versions).
+$pyVersion = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+if ($pyVersion -ne "3.11" -and $pyVersion -ne "3.12") {
+    Write-Host "Python 3.11 or 3.12 is required, but the active conda env has $pyVersion. Recreate it with: conda create -n GPTSoVits python=3.12" -ForegroundColor Red
+    exit 1
 }
-Write-Success "PyTorch Installed"
 
-Write-Info "Installing Python Dependencies From requirements.txt..."
-Invoke-Pip -r extra-req.txt --no-deps
-Invoke-Pip -r requirements.txt
+# Dependency versions live in pyproject.toml + uv.lock: export the device group as a
+# requirements file and let pip install it into the current conda environment.
+if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
+    Write-Info "Installing uv..."
+    Invoke-Pip uv
+}
+switch ($Device) {
+    "CU128" { $uvGroup = "cu128"; $pytorchIndex = "https://download.pytorch.org/whl/cu128" }
+    "CU126" { $uvGroup = "cu126"; $pytorchIndex = "https://download.pytorch.org/whl/cu126" }
+    "CPU" { $uvGroup = "cpu"; $pytorchIndex = "https://download.pytorch.org/whl/cpu" }
+}
+Write-Info "Installing Python Dependencies From uv.lock (group: $uvGroup)..."
+$reqFile = Join-Path $PSScriptRoot "requirements.lock.txt"
+& uv export --frozen --group $uvGroup --no-hashes --no-emit-project --no-annotate --output-file $reqFile
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "uv export failed" -ForegroundColor Red
+    exit 1
+}
+# uv export does not emit index URLs, so PyTorch's local (+cpu / +cu126 ...) wheels
+# must be pointed at their index explicitly.
+Invoke-Pip -r $reqFile --extra-index-url $pytorchIndex
+Remove-Item $reqFile -Force
 Write-Success "Python Dependencies Installed"
 
 Write-Info "Downloading NLTK Data..."

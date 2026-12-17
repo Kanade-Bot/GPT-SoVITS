@@ -2,17 +2,15 @@ import math
 
 import numpy as np
 import torch
+import torch.distributions as D
 from torch import nn
-from torch.nn import functional as F
-
 from torch.nn import Conv1d
-from torch.nn.utils import weight_norm, remove_weight_norm
+from torch.nn import functional as F
+from torch.nn.utils import remove_weight_norm, weight_norm
 
 from module import commons
-from module.commons import init_weights, get_padding
+from module.commons import get_padding, init_weights
 from module.transforms import piecewise_rational_quadratic_transform
-import torch.distributions as D
-
 
 LRELU_SLOPE = 0.1
 
@@ -139,7 +137,7 @@ class WN(torch.nn.Module):
         gin_channels=0,
         p_dropout=0,
     ):
-        super(WN, self).__init__()
+        super().__init__()
         assert kernel_size % 2 == 1
         self.hidden_channels = hidden_channels
         self.kernel_size = (kernel_size,)
@@ -217,7 +215,7 @@ class WN(torch.nn.Module):
 
 class ResBlock1(torch.nn.Module):
     def __init__(self, channels, kernel_size=3, dilation=(1, 3, 5)):
-        super(ResBlock1, self).__init__()
+        super().__init__()
         self.convs1 = nn.ModuleList(
             [
                 weight_norm(
@@ -314,7 +312,7 @@ class ResBlock1(torch.nn.Module):
 
 class ResBlock2(torch.nn.Module):
     def __init__(self, channels, kernel_size=3, dilation=(1, 3)):
-        super(ResBlock2, self).__init__()
+        super().__init__()
         self.convs = nn.ModuleList(
             [
                 weight_norm(
@@ -363,9 +361,8 @@ class Log(nn.Module):
             y = torch.log(torch.clamp_min(x, 1e-5)) * x_mask
             logdet = torch.sum(-y, [1, 2])
             return y, logdet
-        else:
-            x = torch.exp(x) * x_mask
-            return x
+        x = torch.exp(x) * x_mask
+        return x
 
 
 class Flip(nn.Module):
@@ -374,8 +371,7 @@ class Flip(nn.Module):
         if not reverse:
             logdet = torch.zeros(x.size(0)).to(dtype=x.dtype, device=x.device)
             return x, logdet
-        else:
-            return x
+        return x
 
 
 class ElementwiseAffine(nn.Module):
@@ -391,9 +387,8 @@ class ElementwiseAffine(nn.Module):
             y = y * x_mask
             logdet = torch.sum(self.logs * x_mask, [1, 2])
             return y, logdet
-        else:
-            x = (x - self.m) * torch.exp(-self.logs) * x_mask
-            return x
+        x = (x - self.m) * torch.exp(-self.logs) * x_mask
+        return x
 
 
 class ResidualCouplingLayer(nn.Module):
@@ -447,10 +442,9 @@ class ResidualCouplingLayer(nn.Module):
             x = torch.cat([x0, x1], 1)
             logdet = torch.sum(logs, [1, 2])
             return x, logdet
-        else:
-            x1 = (x1 - m) * torch.exp(-logs) * x_mask
-            x = torch.cat([x0, x1], 1)
-            return x
+        x1 = (x1 - m) * torch.exp(-logs) * x_mask
+        x = torch.cat([x0, x1], 1)
+        return x
 
 
 class ConvFlow(nn.Module):
@@ -505,8 +499,7 @@ class ConvFlow(nn.Module):
         logdet = torch.sum(logabsdet * x_mask, [1, 2])
         if not reverse:
             return x, logdet
-        else:
-            return x
+        return x
 
 
 class LinearNorm(nn.Module):
@@ -517,7 +510,7 @@ class LinearNorm(nn.Module):
         bias=True,
         spectral_norm=False,
     ):
-        super(LinearNorm, self).__init__()
+        super().__init__()
         self.fc = nn.Linear(in_channels, out_channels, bias)
 
         if spectral_norm:
@@ -530,7 +523,7 @@ class LinearNorm(nn.Module):
 
 class Mish(nn.Module):
     def __init__(self):
-        super(Mish, self).__init__()
+        super().__init__()
 
     def forward(self, x):
         return x * torch.tanh(F.softplus(x))
@@ -543,7 +536,7 @@ class Conv1dGLU(nn.Module):
     """
 
     def __init__(self, in_channels, out_channels, kernel_size, dropout):
-        super(Conv1dGLU, self).__init__()
+        super().__init__()
         self.out_channels = out_channels
         self.conv1 = ConvNorm(in_channels, 2 * out_channels, kernel_size=kernel_size)
         self.dropout = nn.Dropout(dropout)
@@ -569,7 +562,7 @@ class ConvNorm(nn.Module):
         bias=True,
         spectral_norm=False,
     ):
-        super(ConvNorm, self).__init__()
+        super().__init__()
 
         if padding is None:
             assert kernel_size % 2 == 1
@@ -681,7 +674,7 @@ class MelStyleEncoder(nn.Module):
         style_head=2,
         dropout=0.1,
     ):
-        super(MelStyleEncoder, self).__init__()
+        super().__init__()
         self.in_dim = n_mel_channels
         self.hidden_dim = style_hidden
         self.out_dim = style_vector_dim
@@ -763,8 +756,7 @@ class MelStyleEncoderVAE(nn.Module):
             std = torch.exp(0.5 * logvar)
             eps = torch.randn_like(std)
             return eps.mul(std).add_(mu)
-        else:
-            return mu
+        return mu
 
     def forward(self, inputs, mask=None):
         enc_out = self.ref_encoder(inputs.squeeze(-1), mask).squeeze(-1)
@@ -819,10 +811,9 @@ class ActNorm(nn.Module):
             z = (x - self.bias) * torch.exp(-self.logs) * x_mask
             logdet = None
             return z
-        else:
-            z = (self.bias + torch.exp(self.logs) * x) * x_mask
-            logdet = torch.sum(self.logs) * x_len  # [b]
-            return z, logdet
+        z = (self.bias + torch.exp(self.logs) * x) * x_mask
+        logdet = torch.sum(self.logs) * x_len  # [b]
+        return z, logdet
 
     def store_inverse(self):
         pass
@@ -890,8 +881,7 @@ class InvConvNear(nn.Module):
         z = z.permute(0, 1, 3, 2, 4).contiguous().view(b, c, t) * x_mask
         if reverse:
             return z
-        else:
-            return z, logdet
+        return z, logdet
 
     def store_inverse(self):
         self.weight_inv = torch.inverse(self.weight.float()).to(dtype=self.weight.dtype)

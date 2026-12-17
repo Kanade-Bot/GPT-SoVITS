@@ -5,6 +5,9 @@ tools/uvr5/uvr5_weights/*
 .git
 .DS_Store
 .vscode
+# 本地数据（数据集、评估产物、私密配置）与安装脚本的临时导出文件
+local
+requirements.lock.txt
 *.pyc
 env
 runtime
@@ -122,7 +125,8 @@ Pipfile.lock
 #   Similar to Pipfile.lock, it is generally recommended to include uv.lock in version control.
 #   This is especially recommended for binary packages to ensure reproducibility, and is more
 #   commonly ignored for libraries.
-uv.lock
+# uv.lock 必须进构建上下文：Dockerfile 靠它 + pyproject.toml 导出依赖版本
+#uv.lock
 
 # poetry
 #   Similar to Pipfile.lock, it is generally recommended to include poetry.lock in version control.

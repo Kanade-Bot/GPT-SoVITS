@@ -21,9 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = (
-    Path(__file__).resolve().parent.parent / "local"
-)  # 数据/素材根目录（仓库根下 local/，已被 .gitignore 忽略）
+ROOT = Path(__file__).resolve().parent.parent / "local"  # 数据/素材根目录（仓库根下 local/，已被 .gitignore 忽略）
 VOICE_DIR = ROOT / "Data/jp-assets/sound/scenario/voice"
 
 # ========================= 配置区（按需修改） =========================
@@ -59,9 +57,7 @@ CHILD_PREFIXES = ("幼い", "小学生の", "中学生の")  # 幼年/学生时�
 EXTRA_DROP_NAMES = ()  # 追加剔除的显示名（如个别马甲角色），如 ('こさめ',)
 # Windows 版清单：训练机上 dataset/ 目录的存放位置；留空 "" 则不生成
 # 假设拷贝结构 F:/Project/gptsovits/dataset/<speaker>/audio/...
-WINDOWS_LIST_PREFIX = (
-    "F:/Project/gptsovits"  # =====================================================================
-)
+WINDOWS_LIST_PREFIX = "F:/Project/gptsovits"  # =====================================================================
 
 STRIP_CHARS = "♪♡☆★・『』“”―—"  # 直接删除的符号（含引号/破折号，GPT-SoVITS 符号表外）
 
@@ -94,11 +90,7 @@ def main() -> None:
     # characterId -> 全部 character2dId（排除 mob 杂项立绘）
     with open(ROOT / "character2ds.json", encoding="utf-8") as f:
         c2ds = json.load(f)
-    c2ids = {
-        c["id"]
-        for c in c2ds
-        if c["characterId"] == CHARACTER_ID and c["characterType"] == "game_character"
-    }
+    c2ids = {c["id"] for c in c2ds if c["characterId"] == CHARACTER_ID and c["characterType"] == "game_character"}
     if not c2ids:
         sys.exit(f"characterId={CHARACTER_ID} 不存在，见方案 §1.3 对照表")
 
@@ -120,13 +112,7 @@ def main() -> None:
         ev = stories[eid]
         for ep in ev["eventStoryEpisodes"]:
             sid = ep["scenarioId"]
-            sj = (
-                ROOT
-                / "Data/jp-assets/event_story"
-                / ev["assetbundleName"]
-                / "scenario"
-                / f"{sid}.json"
-            )
+            sj = ROOT / "Data/jp-assets/event_story" / ev["assetbundleName"] / "scenario" / f"{sid}.json"
             if not sj.exists():
                 skip(f"scenario缺失:{sid}")
                 continue

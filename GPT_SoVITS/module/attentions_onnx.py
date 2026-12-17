@@ -1,11 +1,12 @@
+import logging
 import math
+from typing import Optional
+
 import torch
 from torch import nn
 from torch.nn import functional as F
 
 from module import commons
-
-from typing import Optional
 
 
 class LayerNorm(nn.Module):
@@ -66,7 +67,7 @@ class Encoder(nn.Module):
             if self.gin_channels != 0:
                 self.spk_emb_linear = nn.Linear(self.gin_channels, self.hidden_channels)
                 # vits2 says 3rd block, so idx is 2 by default
-                self.cond_layer_idx = kwargs["cond_layer_idx"] if "cond_layer_idx" in kwargs else 2
+                self.cond_layer_idx = kwargs.get("cond_layer_idx", 2)
                 logging.debug(self.gin_channels, self.cond_layer_idx)
                 assert self.cond_layer_idx < self.n_layers, "cond_layer_idx should be less than n_layers"
         self.drop = nn.Dropout(p_dropout)
@@ -74,7 +75,7 @@ class Encoder(nn.Module):
         self.norm_layers_1 = nn.ModuleList()
         self.ffn_layers = nn.ModuleList()
         self.norm_layers_2 = nn.ModuleList()
-        for i in range(self.n_layers):
+        for _i in range(self.n_layers):
             self.attn_layers.append(
                 MultiHeadAttention(
                     hidden_channels,
@@ -239,7 +240,6 @@ class MultiHeadAttention(nn.Module):
         return ret
 
     def _get_relative_embeddings(self, relative_embeddings, length):
-        max_relative_position = 2 * self.window_size + 1
         # Pad first before slice to avoid using cond ops.
         pad_l = torch.zeros((1), dtype=torch.int64) + length - (self.window_size + 1)
         pad_s = torch.zeros((1), dtype=torch.int64) + (self.window_size + 1) - length
@@ -369,7 +369,7 @@ class MRTE(nn.Module):
         n_heads=4,
         ge_layer=2,
     ):
-        super(MRTE, self).__init__()
+        super().__init__()
         self.cross_attention = MultiHeadAttention(hidden_size, hidden_size, n_heads)
         self.c_pre = nn.Conv1d(content_enc_channels, hidden_size, 1)
         self.text_pre = nn.Conv1d(content_enc_channels, hidden_size, 1)

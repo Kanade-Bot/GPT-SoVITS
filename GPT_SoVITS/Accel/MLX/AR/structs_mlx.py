@@ -13,7 +13,6 @@ from rich.progress import Progress, TaskID
 
 from ...PyTorch.AR.structs import T2SEngineProtocol, T2SRequest, T2SRequestHandle, T2SResult, T2SStreamResponse
 
-
 Array = mx.array
 
 
@@ -36,10 +35,10 @@ class T2SRequestMLX:
 
     @classmethod
     def from_torch(cls, request: T2SRequest) -> T2SRequestMLX:
-        x = list(map(lambda tensor: mx.array(tensor.cpu()), request.x))  # type: ignore
+        x = [mx.array(tensor.cpu()) for tensor in request.x]  # type: ignore
         x_lens = mx.array(request.x_lens.cpu())  # type: ignore
         prompts = mx.array(request.prompts.cpu())  # type: ignore
-        bert_feature = list(map(lambda tensor: mx.array(tensor.cpu()), request.bert_feature))  # type: ignore
+        bert_feature = [mx.array(tensor.cpu()) for tensor in request.bert_feature]  # type: ignore
 
         return cls(
             x,
@@ -170,14 +169,14 @@ class T2SSessionMLX:
 
 
 __all__ = [
-    "T2SRequestMLX",
-    "T2SSessionMLX",
     "KVCache",
     "KVCacheProtocol",
     "T2SDecoderProtocol",
     "T2SEngineProtocol",
     "T2SRequest",
     "T2SRequestHandle",
+    "T2SRequestMLX",
     "T2SResult",
+    "T2SSessionMLX",
     "T2SStreamResponse",
 ]

@@ -1,4 +1,5 @@
 import sys
+
 from tools.i18n.i18n import I18nAuto, scan_language_list
 
 language = sys.argv[-1] if sys.argv[-1] in scan_language_list() else "Auto"
@@ -10,7 +11,7 @@ import os
 import uuid
 
 try:
-    import gradio.analytics as analytics
+    from gradio import analytics
 
     analytics.version_check = lambda: None
 except:
@@ -81,16 +82,14 @@ def b_next_index(index, batch):
     b_save_file()
     if (index + batch) <= g_max_json_index:
         return index + batch, *b_change_index(index + batch, batch)
-    else:
-        return index, *b_change_index(index, batch)
+    return index, *b_change_index(index, batch)
 
 
 def b_previous_index(index, batch):
     b_save_file()
     if (index - batch) >= 0:
         return index - batch, *b_change_index(index - batch, batch)
-    else:
-        return 0, *b_change_index(0, batch)
+    return 0, *b_change_index(0, batch)
 
 
 def b_submit_change(*text_list):
@@ -143,7 +142,7 @@ def get_next_path(filename):
         new_path = os.path.join(base_dir, f"{base_name}_{str(i).zfill(2)}.wav")
         if not os.path.exists(new_path):
             return new_path
-    return os.path.join(base_dir, f"{str(uuid.uuid4())}.wav")
+    return os.path.join(base_dir, f"{uuid.uuid4()!s}.wav")
 
 
 def b_audio_split(audio_breakpoint, *checkbox_list):
@@ -237,7 +236,7 @@ def b_save_list():
 
 def b_load_json():
     global g_data_json, g_max_json_index
-    with open(g_load_file, "r", encoding="utf-8") as file:
+    with open(g_load_file, encoding="utf-8") as file:
         g_data_json = file.readlines()
         g_data_json = [json.loads(line) for line in g_data_json]
         g_max_json_index = len(g_data_json) - 1
@@ -245,7 +244,7 @@ def b_load_json():
 
 def b_load_list():
     global g_data_json, g_max_json_index
-    with open(g_load_file, "r", encoding="utf-8") as source:
+    with open(g_load_file, encoding="utf-8") as source:
         data_list = source.readlines()
         for _ in data_list:
             data = _.split("|")
@@ -333,7 +332,7 @@ if __name__ == "__main__":
 
         with gr.Row():
             with gr.Column():
-                for _ in range(0, g_batch):
+                for _ in range(g_batch):
                     with gr.Row():
                         text = gr.Textbox(label="Text", visible=True, scale=5)
                         audio_output = gr.Audio(label="Output Audio", visible=True, scale=5)

@@ -59,7 +59,7 @@ def _load_json_from_candidates(filename: str, candidate_dirs: List[str]) -> Dict
             continue
         json_path = os.path.join(candidate_dir, filename)
         if os.path.exists(json_path):
-            with open(json_path, "r", encoding="utf-8") as fr:
+            with open(json_path, encoding="utf-8") as fr:
                 return json.load(fr)
     raise FileNotFoundError(f"Cannot locate {filename} in candidate dirs: {candidate_dirs}")
 
@@ -147,7 +147,7 @@ class _G2PWBaseOnnxConverter:
             else get_phoneme_labels(polyphonic_chars=self.polyphonic_chars)
         )
 
-        self.chars = sorted(list(self.char2phonemes.keys()))
+        self.chars = sorted(self.char2phonemes.keys())
         self.char2id = {char: idx for idx, char in enumerate(self.chars)}
         self.char_phoneme_masks = (
             {
@@ -162,7 +162,7 @@ class _G2PWBaseOnnxConverter:
         for char in self.non_polyphonic:
             self.polyphonic_chars_new.discard(char)
 
-        self.monophonic_chars_dict = {char: phoneme for char, phoneme in self.monophonic_chars}
+        self.monophonic_chars_dict = dict(self.monophonic_chars)
         for char in self.non_monophonic:
             self.monophonic_chars_dict.pop(char, None)
 
@@ -245,9 +245,7 @@ class _G2PWBaseOnnxConverter:
 
         return results
 
-    def _prepare_data(
-        self, sentences: List[str]
-    ) -> Tuple[List[str], List[int], List[int], List[int], List[List[str]]]:
+    def _prepare_data(self, sentences: List[str]) -> Tuple[List[str], List[int], List[int], List[int], List[List[str]]]:
         texts, model_query_ids, result_query_ids, sent_ids, partial_results = [], [], [], [], []
         for sent_id, sent in enumerate(sentences):
             sent_s = tranditional_to_simplified(sent)

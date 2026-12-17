@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """
 tts-ws/1.0 推理节点（WebSocket Client，反向拨号到公网网关）
 协议文档: TTS_WebSocket协议.md（同在仓库根目录）
@@ -33,7 +32,8 @@ _here = os.path.dirname(os.path.abspath(__file__))
 if os.getcwd() != _here:
     os.chdir(_here)
 
-from tools.portable_runtime import FFMPEG_EXE, activate as activate_portable_runtime
+from tools.portable_runtime import FFMPEG_EXE
+from tools.portable_runtime import activate as activate_portable_runtime
 
 activate_portable_runtime(change_cwd=True)
 
@@ -59,10 +59,10 @@ now_dir = os.getcwd()
 sys.path.append(now_dir)
 sys.path.append("%s/GPT_SoVITS" % (now_dir))
 
-from GPT_SoVITS.TTS_infer_pack.TTS import TTS, TTS_Config
 from GPT_SoVITS.TTS_infer_pack.text_segmentation_method import (
     get_method_names as get_cut_method_names,
 )
+from GPT_SoVITS.TTS_infer_pack.TTS import TTS, TTS_Config
 
 try:  # gpt_streaming 组合校验（与 api_v2 同源）
     from GPT_SoVITS.TTS_infer_pack.streaming import validate_streaming_options
@@ -151,7 +151,7 @@ class ProtocolError(Exception):
 class Job:
     """一次 tts.request 的执行上下文"""
 
-    __slots__ = ("ws", "rid", "req", "level", "media_type", "cancel", "enqueued_at")
+    __slots__ = ("cancel", "enqueued_at", "level", "media_type", "req", "rid", "ws")
 
     def __init__(self, ws, rid: str, req: dict, level: int):
         self.ws = ws  # 受理时的连接对象（断线后发送会失败，静默处理）
@@ -256,7 +256,7 @@ class WsNode:
             headers.append(("Authorization", "Bearer %s" % self.args.token))
         # websockets>=14 统一 asyncio API：headers 参数名为 additional_headers
         # （12.x legacy 会把未知 kwargs 静默转发到 loop.create_connection()，
-        #  错误延迟到 await 才抛——已在 requirements.smoke.txt 锁定 >=14）
+        #  错误延迟到 await 才抛——已在 pyproject.toml 锁定 >=14）
         return websockets.connect(
             self.args.gateway,
             additional_headers=headers,
@@ -271,7 +271,7 @@ class WsNode:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             try:
-                loop.add_signal_handler(sig, lambda: asyncio.create_task(self.shutdown(sig.name)))
+                loop.add_signal_handler(sig, lambda sig=sig: asyncio.create_task(self.shutdown(sig.name)))
             except NotImplementedError:  # pragma: no cover (win)
                 pass
 
@@ -322,9 +322,7 @@ class WsNode:
         ws = self._ws
         if ws is not None:
             try:
-                await asyncio.wait_for(
-                    self._send_json(ws, "node.bye", payload={"reason": reason}), timeout=3
-                )
+                await asyncio.wait_for(self._send_json(ws, "node.bye", payload={"reason": reason}), timeout=3)
             except Exception:
                 pass
         if self._main_task is not None:
@@ -349,9 +347,7 @@ class WsNode:
         async for raw in ws:
             if isinstance(raw, (bytes, bytearray)):
                 # 协议 §3.2：二进制帧仅 推理节点→网关 方向
-                await self._send_error(
-                    ws, "tts.error", None, 1002, "binary frame not expected by node"
-                )
+                await self._send_error(ws, "tts.error", None, 1002, "binary frame not expected by node")
                 continue
             try:
                 msg = json.loads(raw)
@@ -376,9 +372,7 @@ class WsNode:
         real = os.path.realpath(path)
         if not os.path.isfile(real):
             raise ProtocolError(2001, "%s not found: %s" % (what, path))
-        if self.allow_roots and not any(
-            real == r or real.startswith(r + os.sep) for r in self.allow_roots
-        ):
+        if self.allow_roots and not any(real == r or real.startswith(r + os.sep) for r in self.allow_roots):
             raise ProtocolError(2001, "%s outside allowed roots: %s" % (what, path))
         return real
 
@@ -391,9 +385,7 @@ class WsNode:
         if not isinstance(text, str) or not text.strip():
             raise ProtocolError(2008, "text is required")
         if len(text) > self.args.max_text_chars:
-            raise ProtocolError(
-                2003, "text too long (%d > %d)" % (len(text), self.args.max_text_chars)
-            )
+            raise ProtocolError(2003, "text too long (%d > %d)" % (len(text), self.args.max_text_chars))
 
         for key in ("text_lang", "prompt_lang"):
             v = p.get(key)
@@ -800,9 +792,7 @@ class WsNode:
                 blob = pack_audio(full, sr_final, job.media_type)
                 fmt = "pcm" if job.media_type == "raw" else job.media_type
                 track_no += 1
-                await self._track(
-                    job, track_no, "final", fmt, sr_final, blob, len(full) / sr_final, ws
-                )
+                await self._track(job, track_no, "final", fmt, sr_final, blob, len(full) / sr_final, ws)
                 infer_t = time.perf_counter() - t0
                 await self._send_json(
                     ws,
@@ -857,9 +847,7 @@ def parse_args():
     ap.add_argument("--gpt", default="", help="覆盖 t2s 权重（相对/绝对路径）")
     ap.add_argument("--sovits", default="", help="覆盖 vits 权重")
     ap.add_argument("--max-text-chars", type=int, default=1000)
-    ap.add_argument(
-        "--allow-path", action="append", default=[], help="ref 音频白名单根目录，可重复；缺省不校验"
-    )
+    ap.add_argument("--allow-path", action="append", default=[], help="ref 音频白名单根目录，可重复；缺省不校验")
     ap.add_argument("--reconnect-min", type=float, default=1.0)
     ap.add_argument("--reconnect-max", type=float, default=30.0)
     ap.add_argument("--disconnect-exit", action="store_true", help="对端正常关闭后退出（联调用）")

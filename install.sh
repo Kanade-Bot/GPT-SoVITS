@@ -47,6 +47,19 @@ run_pip_quiet() {
     }
 }
 
+run_uv_export() {
+    # Dependency versions live in pyproject.toml + uv.lock. Export the device group
+    # that matches the requested accelerator as a requirements file, then let pip
+    # install it into the current conda environment.
+    local group="$1"
+    local out="$2"
+    local output
+    output=$(uv export --frozen --group "$group" --no-hashes --no-emit-project --no-annotate --output-file "$out" 2>&1) || {
+        echo -e "${ERROR} uv export failed:\n$output"
+        exit 1
+    }
+}
+
 run_wget_quiet() {
     if wget --tries=25 --wait=5 --read-timeout=40 -q --show-progress "$@" 2>&1; then
         if [ "$WORKFLOW" = "false" ]; then
@@ -63,8 +76,18 @@ if ! command -v conda &>/dev/null; then
     exit 1
 fi
 
+# uv.lock only covers Python 3.11-3.12 (python-mecab-ko has no wheels for newer versions).
+PY_VERSION="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+case "$PY_VERSION" in
+3.11 | 3.12) ;;
+*)
+    echo -e "${ERROR}Python 3.11 or 3.12 is required, but the active conda env has ${PY_VERSION}."
+    echo -e "${ERROR}Recreate it with: conda create -n GPTSoVits python=3.12"
+    exit 1
+    ;;
+esac
+
 USE_CUDA=false
-USE_ROCM=false
 USE_CPU=false
 WORKFLOW=${WORKFLOW:-"false"}
 
@@ -77,7 +100,7 @@ print_help() {
     echo "Usage: bash install.sh [OPTIONS]"
     echo ""
     echo "Options:"
-    echo "  --device   CU126|CU128|ROCM|MPS|CPU    Specify the Device (REQUIRED)"
+    echo "  --device   CU126|CU128|MPS|CPU    Specify the Device (REQUIRED)"
     echo "  --source   HF|HF-Mirror|ModelScope     Specify the model source (REQUIRED)"
     echo "  --download-uvr5                        Enable downloading the UVR5 model"
     echo "  -h, --help                             Show this help message and exit"
@@ -125,9 +148,6 @@ while [[ $# -gt 0 ]]; do
             CUDA=128
             USE_CUDA=true
             ;;
-        ROCM)
-            USE_ROCM=true
-            ;;
         MPS)
             USE_CPU=true
             ;;
@@ -136,7 +156,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         *)
             echo -e "${ERROR}Error: Invalid Device: $2"
-            echo -e "${ERROR}Choose From: [CU126, CU128, ROCM, MPS, CPU]"
+            echo -e "${ERROR}Choose From: [CU126, CU128, MPS, CPU]"
             exit 1
             ;;
         esac
@@ -159,7 +179,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-if ! $USE_CUDA && ! $USE_ROCM && ! $USE_CPU; then
+if ! $USE_CUDA && ! $USE_CPU; then
     echo -e "${ERROR}Error: Device is REQUIRED"
     echo ""
     print_help
@@ -306,50 +326,42 @@ if [ "$USE_CUDA" = true ] && [ "$WORKFLOW" = false ]; then
     fi
 fi
 
-if [ "$USE_ROCM" = true ] && [ "$WORKFLOW" = false ]; then
-    echo -e "${INFO}Checking For ROCm Installation..."
-    if [ -d "/opt/rocm" ]; then
-        echo -e "${INFO}ROCm Founded"
-        if grep -qi "microsoft" /proc/version; then
-            echo -e "${INFO}WSL2 Founded"
-            IS_WSL=true
-        else
-            IS_WSL=false
-        fi
-    else
-        echo -e "${WARNING}ROCm Not Found, Fallback to CPU"
-        USE_ROCM=false
-        USE_CPU=true
-    fi
-fi
-
-if [ "$USE_CUDA" = true ] && [ "$WORKFLOW" = false ]; then
+if [ "$USE_CUDA" = true ]; then
     if [ "$CUDA" = 128 ]; then
-        echo -e "${INFO}Installing PyTorch For CUDA 12.8..."
-        run_pip_quiet torch torchcodec --index-url "https://download.pytorch.org/whl/cu128"
-    elif [ "$CUDA" = 126 ]; then
-        echo -e "${INFO}Installing PyTorch For CUDA 12.6..."
-        run_pip_quiet torch torchcodec --index-url "https://download.pytorch.org/whl/cu126"
+        UV_GROUP="cu128"
+    else
+        UV_GROUP="cu126"
     fi
-elif [ "$USE_ROCM" = true ] && [ "$WORKFLOW" = false ]; then
-    echo -e "${INFO}Installing PyTorch For ROCm 6.2..."
-    run_pip_quiet torch torchcodec --index-url "https://download.pytorch.org/whl/rocm6.2"
-elif [ "$USE_CPU" = true ] && [ "$WORKFLOW" = false ]; then
-    echo -e "${INFO}Installing PyTorch For CPU..."
-    run_pip_quiet torch torchcodec --index-url "https://download.pytorch.org/whl/cpu"
-elif [ "$WORKFLOW" = false ]; then
+elif [ "$USE_CPU" = true ]; then
+    UV_GROUP="cpu"
+else
     echo -e "${ERROR}Unknown Err"
     exit 1
 fi
-echo -e "${SUCCESS}PyTorch Installed"
 
-echo -e "${INFO}Installing Python Dependencies From requirements.txt..."
+case "$UV_GROUP" in
+cu128) PYTORCH_INDEX="https://download.pytorch.org/whl/cu128" ;;
+cu126) PYTORCH_INDEX="https://download.pytorch.org/whl/cu126" ;;
+*) PYTORCH_INDEX="https://download.pytorch.org/whl/cpu" ;;
+esac
+
+echo -e "${INFO}Installing Python Dependencies From uv.lock (group: ${UV_GROUP})..."
 
 hash -r
 
-run_pip_quiet -r extra-req.txt --no-deps
+if ! command -v uv &>/dev/null; then
+    echo -e "${INFO}Installing uv..."
+    run_pip_quiet uv
+    hash -r
+fi
 
-run_pip_quiet -r requirements.txt
+REQ_FILE="$(mktemp "${TMPDIR:-/tmp}/gpt-sovits-requirements.XXXXXX")"
+run_uv_export "$UV_GROUP" "$REQ_FILE"
+
+# uv export does not emit index URLs, so PyTorch's local (+cpu / +cu126 ...) wheels
+# must be pointed at their index explicitly.
+run_pip_quiet -r "$REQ_FILE" --extra-index-url "$PYTORCH_INDEX"
+rm -f "$REQ_FILE"
 
 echo -e "${SUCCESS}Python Dependencies Installed"
 
@@ -369,14 +381,5 @@ run_wget_quiet "$PYOPENJTALK_URL" -O open_jtalk_dic_utf_8-1.11.tar.gz
 tar -xzf open_jtalk_dic_utf_8-1.11.tar.gz -C "$PYOPENJTALK_PREFIX"
 rm -rf open_jtalk_dic_utf_8-1.11.tar.gz
 echo -e "${SUCCESS}Open JTalk Dic Downloaded"
-
-if [ "$USE_ROCM" = true ] && [ "$IS_WSL" = true ]; then
-    echo -e "${INFO}Updating WSL Compatible Runtime Lib For ROCm..."
-    location=$(pip show torch | grep Location | awk -F ": " '{print $2}')
-    cd "${location}"/torch/lib/ || exit
-    rm libhsa-runtime64.so*
-    cp "$(readlink -f /opt/rocm/lib/libhsa-runtime64.so)" libhsa-runtime64.so
-    echo -e "${SUCCESS}ROCm Runtime Lib Updated..."
-fi
 
 echo -e "${SUCCESS}Installation Completed"

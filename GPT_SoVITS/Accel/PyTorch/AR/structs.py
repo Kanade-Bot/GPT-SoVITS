@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Literal, Optional, Protocol, Union
 import torch
 from rich.progress import Progress, TaskID
 
-
 if TYPE_CHECKING:
     from .t2s_model_abc import T2SDecoderABC
 

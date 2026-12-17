@@ -25,9 +25,7 @@ Path("/tmp/tts_infer_cpu.yaml").write_text(yaml.dump(cfg, allow_unicode=True))
 
 # 2) 从验收集挑一条 3-7s 参考音频
 ref_wav, ref_text = None, None
-for line in (
-    (ROOT / "local/dataset/kanade_val/kanade_val.list").read_text(encoding="utf-8").splitlines()
-):
+for line in (ROOT / "local/dataset/kanade_val/kanade_val.list").read_text(encoding="utf-8").splitlines():
     wav, _, _, txt = line.split("|", 3)
     r = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav],
@@ -81,8 +79,6 @@ for lang, text in cases:
         dur = len(audio) / sr
         out = f"/tmp/smoke_{lang}_r{round_no}.wav"
         sf.write(out, audio, sr)
-        print(
-            f"[{lang} 第{round_no}轮] 合成 {dt:5.1f}s | 音频 {dur:4.1f}s | RTF {dt / dur:.2f} | {out}"
-        )
+        print(f"[{lang} 第{round_no}轮] 合成 {dt:5.1f}s | 音频 {dur:4.1f}s | RTF {dt / dur:.2f} | {out}")
 
 print(f"峰值内存: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024 / 1024:.2f} GB")

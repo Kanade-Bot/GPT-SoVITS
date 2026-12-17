@@ -14,12 +14,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import random
-from typing import Optional
-from typing import Tuple
+from typing import Optional, Tuple
 
 import torch
-import torch.nn as nn
-from torch import Tensor
+from torch import Tensor, nn
 
 
 class DoubleSwishFunction(torch.autograd.Function):
@@ -41,7 +39,6 @@ class DoubleSwishFunction(torch.autograd.Function):
     @staticmethod
     def forward(ctx, x: Tensor) -> Tensor:
         requires_grad = x.requires_grad
-        x_dtype = x.dtype
         if x.dtype == torch.float16:
             x = x.to(torch.float32)
 
@@ -241,7 +238,7 @@ class ActivationBalancer(torch.nn.Module):
         max_abs: float = 100.0,
         min_prob: float = 0.1,
     ):
-        super(ActivationBalancer, self).__init__()
+        super().__init__()
         self.num_channels = num_channels
         self.channel_dim = channel_dim
         self.min_positive = min_positive
@@ -278,7 +275,6 @@ class ActivationBalancer(torch.nn.Module):
         prob = max(self.min_prob, 0.5 ** (1 + (count / 4000.0)))
 
         if random.random() < prob:
-            sign_gain_factor = 0.5
             if self.min_positive != 0.0 or self.max_positive != 1.0:
                 sign_factor = _compute_sign_factor(
                     x,
@@ -305,8 +301,7 @@ class ActivationBalancer(torch.nn.Module):
                 sign_factor,
                 self.channel_dim,
             )
-        else:
-            return _no_op(x)
+        return _no_op(x)
 
 
 def BalancedDoubleSwish(d_model, channel_dim=-1, max_abs=10.0, min_prob=0.25) -> nn.Sequential:

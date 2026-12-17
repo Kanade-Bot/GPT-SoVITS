@@ -16,8 +16,8 @@ from ..t2s_model_abc import (
     TransformerDecoderABC,
 )
 
-
 Tensor = torch.Tensor
+
 
 class Attention(AttentionABC):
     def __init__(self, n_head, hidden_dim, max_seq_length):

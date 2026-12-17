@@ -1,24 +1,21 @@
+import itertools
 from functools import partial
+from typing import Callable, Optional, Tuple
 
 import torch
-from torch import nn
-from torch.nn import Module, ModuleList
 import torch.nn.functional as F
-
-from bs_roformer.attend import Attend
-from torch.utils.checkpoint import checkpoint
-
-from typing import Tuple, Optional, Callable
-# from beartype.typing import Tuple, Optional, List, Callable
-# from beartype import beartype
-
-from rotary_embedding_torch import RotaryEmbedding
-
-from einops import rearrange, pack, unpack, reduce, repeat
+from einops import pack, rearrange, reduce, repeat, unpack
 from einops.layers.torch import Rearrange
-
 from librosa import filters
 
+# from beartype.typing import Tuple, Optional, List, Callable
+# from beartype import beartype
+from rotary_embedding_torch import RotaryEmbedding
+from torch import nn
+from torch.nn import Module, ModuleList
+from torch.utils.checkpoint import checkpoint
+
+from bs_roformer.attend import Attend
 
 # helper functions
 
@@ -130,7 +127,8 @@ class LinearAttention(Module):
         self.norm = RMSNorm(dim)
 
         self.to_qkv = nn.Sequential(
-            nn.Linear(dim, dim_inner * 3, bias=False), Rearrange("b n (qkv h d) -> qkv b h d n", qkv=3, h=heads)
+            nn.Linear(dim, dim_inner * 3, bias=False),
+            Rearrange("b n (qkv h d) -> qkv b h d n", qkv=3, h=heads),
         )
 
         self.temperature = nn.Parameter(torch.ones(heads, 1, 1))
@@ -228,7 +226,7 @@ def MLP(dim_in, dim_out, dim_hidden=None, depth=1, activation=nn.Tanh):
     net = []
     dims = (dim_in, *((dim_hidden,) * depth), dim_out)
 
-    for ind, (layer_dim_in, layer_dim_out) in enumerate(zip(dims[:-1], dims[1:])):
+    for ind, (layer_dim_in, layer_dim_out) in enumerate(itertools.pairwise(dims)):
         is_last = ind == (len(dims) - 2)
 
         net.append(nn.Linear(layer_dim_in, layer_dim_out))
@@ -250,8 +248,6 @@ class MaskEstimator(Module):
         dim_hidden = dim * mlp_expansion_factor
 
         for dim_in in dim_inputs:
-            net = []
-
             mlp = nn.Sequential(MLP(dim, dim_in * 2, dim_hidden=dim_hidden, depth=depth), nn.GLU(dim=-1))
 
             self.to_freqs.append(mlp)
@@ -318,14 +314,14 @@ class MelBandRoformer(Module):
 
         self.layers = ModuleList([])
 
-        transformer_kwargs = dict(
-            dim=dim,
-            heads=heads,
-            dim_head=dim_head,
-            attn_dropout=attn_dropout,
-            ff_dropout=ff_dropout,
-            flash_attn=flash_attn,
-        )
+        transformer_kwargs = {
+            "dim": dim,
+            "heads": heads,
+            "dim_head": dim_head,
+            "attn_dropout": attn_dropout,
+            "ff_dropout": ff_dropout,
+            "flash_attn": flash_attn,
+        }
 
         time_rotary_embed = RotaryEmbedding(dim=dim_head)
         freq_rotary_embed = RotaryEmbedding(dim=dim_head)
@@ -335,21 +331,35 @@ class MelBandRoformer(Module):
             if linear_transformer_depth > 0:
                 tran_modules.append(Transformer(depth=linear_transformer_depth, linear_attn=True, **transformer_kwargs))
             tran_modules.append(
-                Transformer(depth=time_transformer_depth, rotary_embed=time_rotary_embed, **transformer_kwargs)
+                Transformer(
+                    depth=time_transformer_depth,
+                    rotary_embed=time_rotary_embed,
+                    **transformer_kwargs,
+                )
             )
             tran_modules.append(
-                Transformer(depth=freq_transformer_depth, rotary_embed=freq_rotary_embed, **transformer_kwargs)
+                Transformer(
+                    depth=freq_transformer_depth,
+                    rotary_embed=freq_rotary_embed,
+                    **transformer_kwargs,
+                )
             )
             self.layers.append(nn.ModuleList(tran_modules))
 
         self.stft_window_fn = partial(default(stft_window_fn, torch.hann_window), stft_win_length)
 
-        self.stft_kwargs = dict(
-            n_fft=stft_n_fft, hop_length=stft_hop_length, win_length=stft_win_length, normalized=stft_normalized
-        )
+        self.stft_kwargs = {
+            "n_fft": stft_n_fft,
+            "hop_length": stft_hop_length,
+            "win_length": stft_win_length,
+            "normalized": stft_normalized,
+        }
 
         freqs = torch.stft(
-            torch.randn(1, 4096), **self.stft_kwargs, window=torch.ones(stft_n_fft), return_complex=True
+            torch.randn(1, 4096),
+            **self.stft_kwargs,
+            window=torch.ones(stft_n_fft),
+            return_complex=True,
         ).shape[1]
 
         # create mel filter bank
@@ -415,7 +425,10 @@ class MelBandRoformer(Module):
         self.multi_stft_n_fft = stft_n_fft
         self.multi_stft_window_fn = multi_stft_window_fn
 
-        self.multi_stft_kwargs = dict(hop_length=multi_stft_hop_size, normalized=multi_stft_normalized)
+        self.multi_stft_kwargs = {
+            "hop_length": multi_stft_hop_size,
+            "normalized": multi_stft_normalized,
+        }
 
         self.match_input_audio_length = match_input_audio_length
 
@@ -557,7 +570,11 @@ class MelBandRoformer(Module):
         stft_repr = rearrange(stft_repr, "b n (f s) t -> (b n s) f t", s=self.audio_channels)
 
         recon_audio = torch.istft(
-            stft_repr, **self.stft_kwargs, window=stft_window, return_complex=False, length=istft_length
+            stft_repr,
+            **self.stft_kwargs,
+            window=stft_window,
+            return_complex=False,
+            length=istft_length,
         )
 
         recon_audio = rearrange(recon_audio, "(b n s) t -> b n s t", b=batch, s=self.audio_channels, n=num_stems)

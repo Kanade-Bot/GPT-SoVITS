@@ -1,16 +1,15 @@
-import pickle
 import os
+import pickle
 import re
+from builtins import str as unicode
+
 import wordsegment
 from g2p_en import G2p
-
-from text.symbols import punctuation
-
-from text.symbols2 import symbols
-
-from builtins import str as unicode
-from text.en_normalization.expend import normalize
 from nltk.tokenize import TweetTokenizer
+
+from text.en_normalization.expend import normalize
+from text.symbols import punctuation
+from text.symbols2 import symbols
 
 word_tokenize = TweetTokenizer().tokenize
 from nltk import pos_tag
@@ -123,7 +122,7 @@ def replace_phs(phs):
 
 def replace_consecutive_punctuation(text):
     punctuations = "".join(re.escape(p) for p in punctuation)
-    pattern = f"([{punctuations}\s])([{punctuations}])+"
+    pattern = rf"([{punctuations}\s])([{punctuations}])+"
     result = re.sub(pattern, r"\1", text)
     return result
 
@@ -290,10 +289,7 @@ class en_G2p(G2p):
             # g2p_en 原版多音字处理
             elif word in self.homograph2features:  # Check homograph
                 pron1, pron2, pos1 = self.homograph2features[word]
-                if pos.startswith(pos1):
-                    pron = pron1
-                # pos1比pos长仅出现在read
-                elif len(pos) < len(pos1) and pos == pos1[: len(pos)]:
+                if pos.startswith(pos1) or (len(pos) < len(pos1) and pos == pos1[: len(pos)]):
                     pron = pron1
                 else:
                     pron = pron2

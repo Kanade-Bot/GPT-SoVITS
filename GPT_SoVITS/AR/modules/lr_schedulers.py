@@ -75,11 +75,11 @@ if __name__ == "__main__":
         current_step=0,
     )
     lrs = []
-    for i in range(25000):
+    for _i in range(25000):
         s.step()
         lrs.append(s.lr)
         print(s.lr)
 
     plt.plot(lrs)
-    plt.plot(range(0, 25000), lrs)
+    plt.plot(range(25000), lrs)
     plt.show()

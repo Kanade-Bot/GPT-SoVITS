@@ -26,9 +26,7 @@ ENV WORKFLOW=${WORKFLOW}
 ARG TARGETPLATFORM
 ENV TARGETPLATFORM=${TARGETPLATFORM}
 
-COPY extra-req.txt /workspace/GPT-SoVITS/
-
-COPY requirements.txt /workspace/GPT-SoVITS/
+COPY pyproject.toml uv.lock /workspace/GPT-SoVITS/
 
 COPY install.sh /workspace/GPT-SoVITS/
 

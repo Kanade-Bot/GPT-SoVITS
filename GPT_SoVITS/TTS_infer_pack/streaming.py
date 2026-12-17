@@ -1,8 +1,11 @@
 """Opt-in API v2 semantic streaming. Ordinary inference remains in TTS.run."""
+
 import math
 import threading
 import time
+
 import torch
+
 from tools.acceleration import create_acceleration
 
 
@@ -67,23 +70,34 @@ def semantic_updates(pipeline, x, prompt, bert, req, stop):
     acceleration = pipeline.streaming_accel
     if acceleration is None:
         acceleration = create_acceleration(
-            pipeline.configs.t2s_weights_path, device=pipeline.configs.device,
-            dtype=pipeline.precision, max_batch_size=1, max_seq_length=2048,
+            pipeline.configs.t2s_weights_path,
+            device=pipeline.configs.device,
+            dtype=pipeline.precision,
+            max_batch_size=1,
+            max_seq_length=2048,
             use_cuda_graph=req.get("use_cuda_graph", True),
-            use_flash_attention=req.get("use_flash_attention", True))
+            use_flash_attention=req.get("use_flash_attention", True),
+        )
         pipeline.streaming_accel = acceleration
     if acceleration is None:
         raise ValueError("gpt_streaming requires a supported AR acceleration backend")
     stream_state = {"poll_partial": req.get("streaming_window_mode", "fixed") == "hybrid"}
     updates = acceleration.infer_stream(
-        x, prompt, bert, chunk_length=min(16, req.get("min_chunk_length", 16)),
+        x,
+        prompt,
+        bert,
+        chunk_length=min(16, req.get("min_chunk_length", 16)),
         max_decode_steps=min(1500, pipeline.configs.hz * pipeline.configs.max_sec),
-        top_k=req.get("top_k", 15), top_p=req.get("top_p", 1),
+        top_k=req.get("top_k", 15),
+        top_p=req.get("top_p", 1),
         temperature=req.get("temperature", 1),
         early_stop_num=pipeline.configs.hz * pipeline.configs.max_sec,
         repetition_penalty=req.get("repetition_penalty", 1.35),
         use_cuda_graph=req.get("use_cuda_graph", True),
-        use_flash_attention=req.get("use_flash_attention", True), stop=stop, stream_state=stream_state)
+        use_flash_attention=req.get("use_flash_attention", True),
+        stop=stop,
+        stream_state=stream_state,
+    )
     try:
         yield from updates
     finally:
@@ -100,6 +114,7 @@ class StreamingWindowSchedule:
     Playback slack assumes immediate playback of the first emitted PCM; it
     does not claim to know a remote player's queue or network delays.
     """
+
     def __init__(self, initial_units, max_units):
         self.initial = initial_units
         self.maximum = max(initial_units, max_units)
@@ -153,7 +168,11 @@ def v2_token_chunks(updates, chunk_length, mute_emb_sim_matrix=None, threshold=0
                 return
             while cursor < tokens.numel():
                 available = tokens.numel() - cursor
-                length = schedule.choose(available if finished else schedule.maximum) if schedule is not None else chunk_length
+                length = (
+                    schedule.choose(available if finished else schedule.maximum)
+                    if schedule is not None
+                    else chunk_length
+                )
                 if not finished and available < length + (2 if mute_emb_sim_matrix is not None else 0):
                     break
                 if schedule is not None and not finished and available < chunk_length:
@@ -166,7 +185,7 @@ def v2_token_chunks(updates, chunk_length, mute_emb_sim_matrix=None, threshold=0
                 else:
                     similarity = mute_emb_sim_matrix[tokens[cursor:]]
                     pairs = (similarity[:-1] >= threshold) & (similarity[1:] >= threshold)
-                    pairs[:chunk_length-1] = False
+                    pairs[: chunk_length - 1] = False
                     if schedule is not None:
                         pairs[length:] = False
                     if not pairs.any():
@@ -190,7 +209,8 @@ def v2_token_chunks(updates, chunk_length, mute_emb_sim_matrix=None, threshold=0
 
 
 def v5_reference(pipeline):
-    from .TTS import resample, mel_fn_v4, norm_spec
+    from .TTS import mel_fn_v4, norm_spec, resample
+
     cache = pipeline.prompt_cache
     spec = cache["refer_spec"][0][0].to(pipeline.configs.device, dtype=pipeline.precision)
     prompt = cache["prompt_semantic"].reshape(1, 1, -1).to(pipeline.configs.device)
@@ -202,8 +222,15 @@ def v5_reference(pipeline):
     mel = norm_spec(mel_fn_v4(audio)).to(pipeline.precision)
     limit = min(mel.shape[-1], features.shape[-1])
     count = min(500, limit)
-    return (cache["phones"], cache["bert_features"], prompt,
-            spec, features[..., :limit][..., -count:], ge, mel[..., :limit][..., -count:])
+    return (
+        cache["phones"],
+        cache["bert_features"],
+        prompt,
+        spec,
+        features[..., :limit][..., -count:],
+        ge,
+        mel[..., :limit][..., -count:],
+    )
 
 
 @torch.inference_mode()
@@ -234,7 +261,7 @@ def stream_v5_windows(vq_model, vocoder, denorm_spec, device, token_updates, pho
     feature_history = ref_features[..., :0]
     pending = None
     cursor = previous_tokens = 0
-    schedule = StreamingWindowSchedule(core, min(1000-count, 640)) if hybrid else None
+    schedule = StreamingWindowSchedule(core, min(1000 - count, 640)) if hybrid else None
     for tokens, finished in token_updates:
         if stop.is_set():
             return
@@ -249,17 +276,17 @@ def stream_v5_windows(vq_model, vocoder, denorm_spec, device, token_updates, pho
         if not finished and tokens.numel() < needed:
             continue
         target, _ = vq_model.decode_encp(
-            tokens.reshape(1, 1, -1).long(), phone_tensor,
-            reference[3], reference[5], req["speed_factor"])
+            tokens.reshape(1, 1, -1).long(), phone_tensor, reference[3], reference[5], req["speed_factor"]
+        )
         total = target.shape[-1]
         safe_end = total if finished else max(0, total - window_future - holdback)
         while cursor < total and (finished or cursor + core <= safe_end):
             if stop.is_set():
                 return
             if schedule is not None:
-                core = schedule.choose(safe_end-cursor if finished else schedule.maximum)
+                core = schedule.choose(safe_end - cursor if finished else schedule.maximum)
                 window_future = 0 if cursor else future
-                if not finished and cursor+core > safe_end:
+                if not finished and cursor + core > safe_end:
                     break
             end = min(cursor + core, total)
             if cursor == 0:
@@ -268,23 +295,23 @@ def stream_v5_windows(vq_model, vocoder, denorm_spec, device, token_updates, pho
                 tail = min(32, count, history.shape[-1])
                 prefix = count - tail
                 prompt = torch.cat((ref_mel[..., :prefix], history[..., -tail:]), -1)
-                tail_features = feature_history[..., -tail:] if hybrid else target[..., cursor-tail:cursor]
+                tail_features = feature_history[..., -tail:] if hybrid else target[..., cursor - tail : cursor]
                 features = torch.cat((ref_features[..., :prefix], tail_features), -1)
-            mu = torch.cat((features, target[..., cursor:min(end + window_future, total)]), -1).transpose(2, 1)
+            mu = torch.cat((features, target[..., cursor : min(end + window_future, total)]), -1).transpose(2, 1)
             lengths = torch.full((mu.shape[0],), mu.shape[1], device=mu.device, dtype=torch.long)
             generated = vq_model.cfm.inference(
-                mu, lengths, prompt, req["sample_steps"],
-                inference_cfg_rate=req["cfg_rate"], generator=rng
-            )[..., prompt.shape[-1]:].to(ref_mel.dtype)
-            accepted = generated[..., :end-cursor]
+                mu, lengths, prompt, req["sample_steps"], inference_cfg_rate=req["cfg_rate"], generator=rng
+            )[..., prompt.shape[-1] :].to(ref_mel.dtype)
+            accepted = generated[..., : end - cursor]
             left = history[..., -left_frames:]
             audio = vocoder(denorm_spec(torch.cat((left, generated), -1)))[0, 0].float()
             offset = left.shape[-1] * 480
-            current = audio[offset:offset+(end-cursor)*480]
-            if current.numel() != (end-cursor)*480:
+            current = audio[offset : offset + (end - cursor) * 480]
+            if current.numel() != (end - cursor) * 480:
                 raise RuntimeError("Vocoder returned an incomplete acoustic window")
-            prefix_audio = current[:0] if pending is None else (
-                pending * (1-alpha) + audio[offset-fade:offset] * alpha)
+            prefix_audio = (
+                current[:0] if pending is None else (pending * (1 - alpha) + audio[offset - fade : offset] * alpha)
+            )
             if fade and (not finished or end != total):
                 # Keep at most one overlap; the next window supplies its right context.
                 emitted = torch.cat((prefix_audio, current[:-fade]))
@@ -292,9 +319,9 @@ def stream_v5_windows(vq_model, vocoder, denorm_spec, device, token_updates, pho
             else:
                 emitted = torch.cat((prefix_audio, current))
                 pending = None
-            history = torch.cat((history, accepted), -1)[..., -max(left_frames, 32):]
-            feature_history = torch.cat((feature_history, target[..., cursor:end]), -1)[..., -max(left_frames, 32):]
-            units = end-cursor
+            history = torch.cat((history, accepted), -1)[..., -max(left_frames, 32) :]
+            feature_history = torch.cat((feature_history, target[..., cursor:end]), -1)[..., -max(left_frames, 32) :]
+            units = end - cursor
             cursor = end
             if stop.is_set():
                 return

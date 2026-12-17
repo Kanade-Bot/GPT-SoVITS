@@ -1,13 +1,14 @@
 import os
 import random
 import traceback
+
 import torch
+import torch.nn.functional as F
 import torch.utils.data
+from text import cleaned_text_to_sequence
 from tqdm import tqdm
 
-from module.mel_processing import spectrogram_torch, spec_to_mel_torch
-from text import cleaned_text_to_sequence
-import torch.nn.functional as F
+from module.mel_processing import spec_to_mel_torch, spectrogram_torch
 from tools.my_utils import load_audio
 
 version = os.environ.get("version", None)
@@ -33,12 +34,12 @@ class TextAudioSpeakerLoader(torch.utils.data.Dataset):
         if self.is_v2Pro:
             self.path7 = "%s/7-sv_cn" % exp_dir
             assert os.path.exists(self.path7)
-        names4 = set([name[:-3] for name in list(os.listdir(self.path4))])  # 去除.pt后缀
+        names4 = {name[:-3] for name in list(os.listdir(self.path4))}  # 去除.pt后缀
         names5 = set(os.listdir(self.path5))
         if self.is_v2Pro:
-            names6 = set([name[:-3] for name in list(os.listdir(self.path7))])  # 去除.pt后缀
+            names6 = {name[:-3] for name in list(os.listdir(self.path7))}  # 去除.pt后缀
         self.phoneme_data = {}
-        with open(self.path2, "r", encoding="utf8") as f:
+        with open(self.path2, encoding="utf8") as f:
             lines = f.read().strip("\n").split("\n")
 
         for line in lines:
@@ -130,8 +131,7 @@ class TextAudioSpeakerLoader(torch.utils.data.Dataset):
             print("load audio or ssl error!!!!!!", audiopath)
         if self.is_v2Pro:
             return (ssl, spec, wav, text, sv_emb)
-        else:
-            return (ssl, spec, wav, text)
+        return (ssl, spec, wav, text)
 
     def get_audio(self, filename):
         audio_array = load_audio(filename, self.sampling_rate)  # load_audio的方法是已经归一化到-1~1之间的，不用再/32768
@@ -263,17 +263,16 @@ class TextAudioSpeakerCollate:
                 text_lengths,
                 sv_embs,
             )
-        else:
-            return (
-                ssl_padded,
-                ssl_lengths,
-                spec_padded,
-                spec_lengths,
-                wav_padded,
-                wav_lengths,
-                text_padded,
-                text_lengths,
-            )
+        return (
+            ssl_padded,
+            ssl_lengths,
+            spec_padded,
+            spec_lengths,
+            wav_padded,
+            wav_lengths,
+            text_padded,
+            text_lengths,
+        )
 
 
 class TextAudioSpeakerLoaderV3(torch.utils.data.Dataset):
@@ -291,10 +290,10 @@ class TextAudioSpeakerLoaderV3(torch.utils.data.Dataset):
         assert os.path.exists(self.path2)
         assert os.path.exists(self.path4)
         assert os.path.exists(self.path5)
-        names4 = set([name[:-3] for name in list(os.listdir(self.path4))])  # 去除.pt后缀
+        names4 = {name[:-3] for name in list(os.listdir(self.path4))}  # 去除.pt后缀
         names5 = set(os.listdir(self.path5))
         self.phoneme_data = {}
-        with open(self.path2, "r", encoding="utf8") as f:
+        with open(self.path2, encoding="utf8") as f:
             lines = f.read().strip("\n").split("\n")
 
         for line in lines:
@@ -529,10 +528,10 @@ class TextAudioSpeakerLoaderV4(torch.utils.data.Dataset):
         assert os.path.exists(self.path2)
         assert os.path.exists(self.path4)
         assert os.path.exists(self.path5)
-        names4 = set([name[:-3] for name in list(os.listdir(self.path4))])  # 去除.pt后缀
+        names4 = {name[:-3] for name in list(os.listdir(self.path4))}  # 去除.pt后缀
         names5 = set(os.listdir(self.path5))
         self.phoneme_data = {}
-        with open(self.path2, "r", encoding="utf8") as f:
+        with open(self.path2, encoding="utf8") as f:
             lines = f.read().strip("\n").split("\n")
 
         for line in lines:
@@ -740,10 +739,10 @@ class TextAudioSpeakerLoaderV3b(torch.utils.data.Dataset):
         assert os.path.exists(self.path2)
         assert os.path.exists(self.path4)
         assert os.path.exists(self.path5)
-        names4 = set([name[:-3] for name in list(os.listdir(self.path4))])  # 去除.pt后缀
+        names4 = {name[:-3] for name in list(os.listdir(self.path4))}  # 去除.pt后缀
         names5 = set(os.listdir(self.path5))
         self.phoneme_data = {}
-        with open(self.path2, "r", encoding="utf8") as f:
+        with open(self.path2, encoding="utf8") as f:
             lines = f.read().strip("\n").split("\n")
 
         for line in lines:
@@ -1058,14 +1057,12 @@ class DistributedBucketSampler(torch.utils.data.distributed.DistributedSampler):
 
         if hi > lo:
             mid = (hi + lo) // 2
-            if self.boundaries[mid] < x and x <= self.boundaries[mid + 1]:
+            if self.boundaries[mid] < x <= self.boundaries[mid + 1]:
                 return mid
-            elif x <= self.boundaries[mid]:
+            if x <= self.boundaries[mid]:
                 return self._bisect(x, lo, mid)
-            else:
-                return self._bisect(x, mid + 1, hi)
-        else:
-            return -1
+            return self._bisect(x, mid + 1, hi)
+        return -1
 
     def __len__(self):
         return self.num_samples // self.batch_size

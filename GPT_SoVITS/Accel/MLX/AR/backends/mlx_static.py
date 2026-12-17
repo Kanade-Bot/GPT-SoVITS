@@ -11,7 +11,6 @@ from ..t2s_model_abc_mlx import (
     TransformerDecoderABC,
 )
 
-
 Array = mx.array
 
 

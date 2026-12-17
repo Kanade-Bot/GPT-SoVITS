@@ -7,6 +7,7 @@ from queue import Empty
 import torch
 
 from tools.acceleration import resolve_acceleration
+
 from .PyTorch.AR.structs import T2SRequest
 from .PyTorch.AR.t2s_engine import T2SEngine
 
@@ -27,9 +28,7 @@ class AccelInference:
         self.dtype = dtype
         self.max_batch_size = max_batch_size
         self.weights_path = weights_path
-        self.backend, _ = resolve_acceleration(
-            self.device, self.dtype, use_cuda_graph, use_flash_attention
-        )
+        self.backend, _ = resolve_acceleration(self.device, self.dtype, use_cuda_graph, use_flash_attention)
         self.decoder = None
         if self.backend is not None:
             self.decoder = T2SEngine.load_decoder(
@@ -109,7 +108,9 @@ class AccelInference:
                 prompt = (
                     torch.empty((1, 0), dtype=torch.long, device=phones.device)
                     if prompts is None
-                    else prompts[index : index + 1] if len(prompts) > 1 else prompts
+                    else prompts[index : index + 1]
+                    if len(prompts) > 1
+                    else prompts
                 )
                 requests.append(
                     T2SRequest(
@@ -148,10 +149,22 @@ class AccelInference:
         return tokens, [token.numel() for token in tokens]
 
     def infer_stream(
-        self, x, prompts, bert_feature, *, chunk_length=16, max_decode_steps=1500,
-        top_k=15, top_p=1.0, temperature=1.0, early_stop_num=-1,
-        repetition_penalty=1.35, use_cuda_graph=True, use_flash_attention=True,
-        stop=None, stream_state=None,
+        self,
+        x,
+        prompts,
+        bert_feature,
+        *,
+        chunk_length=16,
+        max_decode_steps=1500,
+        top_k=15,
+        top_p=1.0,
+        temperature=1.0,
+        early_stop_num=-1,
+        repetition_penalty=1.35,
+        use_cuda_graph=True,
+        use_flash_attention=True,
+        stop=None,
+        stream_state=None,
     ):
         """Yield (cumulative semantic tokens, finished) for one unsplit utterance.
 
@@ -163,8 +176,7 @@ class AccelInference:
         with self._mode_lock:
             if not self.prepare(use_cuda_graph, use_flash_attention):
                 raise RuntimeError("Semantic streaming requires AR acceleration")
-            prompt = (torch.empty((1, 0), dtype=torch.long, device=x.device)
-                      if prompts is None else prompts)
+            prompt = torch.empty((1, 0), dtype=torch.long, device=x.device) if prompts is None else prompts
             capacity = self.decoder.max_seq_length - x.numel() - prompt.shape[-1]
             limit = min(max_decode_steps, capacity)
             if early_stop_num > 0:
@@ -172,12 +184,21 @@ class AccelInference:
             if limit <= 1:
                 raise ValueError("Text and reference exceed the GPT context capacity")
             request = T2SRequest(
-                x=[x], x_lens=torch.tensor([x.numel()], dtype=torch.long),
-                prompts=prompt, bert_feature=[bert_feature], valid_length=1,
-                top_k=int(top_k), top_p=float(top_p), temperature=float(temperature),
-                early_stop_num=int(early_stop_num), repetition_penalty=float(repetition_penalty),
-                use_cuda_graph=self.graph_enabled, request_id=f"tts-{next(self._request_ids)}",
-                return_partial=True, stream_interval=int(chunk_length), max_decode_steps=int(limit),
+                x=[x],
+                x_lens=torch.tensor([x.numel()], dtype=torch.long),
+                prompts=prompt,
+                bert_feature=[bert_feature],
+                valid_length=1,
+                top_k=int(top_k),
+                top_p=float(top_p),
+                temperature=float(temperature),
+                early_stop_num=int(early_stop_num),
+                repetition_penalty=float(repetition_penalty),
+                use_cuda_graph=self.graph_enabled,
+                request_id=f"tts-{next(self._request_ids)}",
+                return_partial=True,
+                stream_interval=int(chunk_length),
+                max_decode_steps=int(limit),
             )
             engine = self.engine
             handle = engine.add_request(request)
@@ -211,7 +232,7 @@ class AccelInference:
                     tokens = result.result[0]
                     if not 0 < tokens.numel() < limit:
                         raise ValueError("GPT reached its token limit; shorten the input text")
-                    if cumulative is not None and not torch.equal(tokens[:cumulative.numel()], cumulative):
+                    if cumulative is not None and not torch.equal(tokens[: cumulative.numel()], cumulative):
                         raise RuntimeError("GPT final tokens disagree with the streamed prefix")
                     yield tokens, True
                     return

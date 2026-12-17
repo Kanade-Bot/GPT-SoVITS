@@ -91,7 +91,7 @@ GPT_weight_version2root = {
 
 def custom_sort_key(s):
     # 使用正则表达式提取字符串中的数字部分和非数字部分
-    parts = re.split("(\d+)", s)
+    parts = re.split(r"(\d+)", s)
     # 将数字部分转换为整数，非数字部分保持不变
     parts = [int(part) if part.isdigit() else part for part in parts]
     return parts
@@ -99,8 +99,8 @@ def custom_sort_key(s):
 
 def get_weights_names():
     SoVITS_names = []
-    for key in name2sovits_path:
-        if os.path.exists(name2sovits_path[key]):
+    for key, path in name2sovits_path.items():
+        if os.path.exists(path):
             SoVITS_names.append(key)
     for path in SoVITS_weight_root:
         if not os.path.exists(path):
@@ -111,8 +111,8 @@ def get_weights_names():
     if not SoVITS_names:
         SoVITS_names = [""]
     GPT_names = []
-    for key in name2gpt_path:
-        if os.path.exists(name2gpt_path[key]):
+    for key, path in name2gpt_path.items():
+        if os.path.exists(path):
             GPT_names.append(key)
     for path in GPT_weight_root:
         if not os.path.exists(path):
@@ -139,9 +139,9 @@ def change_choices():
 sovits_path = ""
 gpt_path = ""
 is_half_str = os.environ.get("is_half", "True")
-is_half = True if is_half_str.lower() == "true" else False
+is_half = is_half_str.lower() == "true"
 is_share_str = os.environ.get("is_share", "False")
-is_share = True if is_share_str.lower() == "true" else False
+is_share = is_share_str.lower() == "true"
 
 cnhubert_path = "GPT_SoVITS/pretrained_models/chinese-hubert-base"
 bert_path = "GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large"

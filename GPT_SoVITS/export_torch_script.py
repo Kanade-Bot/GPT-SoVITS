@@ -1,28 +1,23 @@
 # modified from https://github.com/yangdongchao/SoundStorm/blob/master/soundstorm/s1/AR/models/t2s_model.py
 # reference: https://github.com/lifeiteng/vall-e
 import argparse
+import os
 from io import BytesIO
 from typing import Optional
-from my_utils import load_audio
+
+import kaldi as Kaldi
+import soundfile
 import torch
 import torchaudio
-
+from AR.models.t2s_lightning_module import Text2SemanticLightningModule
+from feature_extractor import cnhubert
+from inference_webui import get_phones_and_bert
+from module.models_onnx import SynthesizerTrn
+from my_utils import load_audio
+from sv import SV
 from torch import IntTensor, LongTensor, Tensor, nn
 from torch.nn import functional as F
-
 from transformers import AutoModelForMaskedLM, AutoTokenizer
-from feature_extractor import cnhubert
-
-from AR.models.t2s_lightning_module import Text2SemanticLightningModule
-from module.models_onnx import SynthesizerTrn
-
-from inference_webui import get_phones_and_bert
-
-from sv import SV
-import kaldi as Kaldi
-
-import os
-import soundfile
 
 default_config = {
     "embedding_dim": 512,
@@ -133,7 +128,13 @@ def sample(
 
 @torch.jit.script
 def spectrogram_torch(
-    hann_window: Tensor, y: Tensor, n_fft: int, sampling_rate: int, hop_size: int, win_size: int, center: bool = False
+    hann_window: Tensor,
+    y: Tensor,
+    n_fft: int,
+    sampling_rate: int,
+    hop_size: int,
+    win_size: int,
+    center: bool = False,
 ):
     # hann_window = torch.hann_window(win_size, device=y.device, dtype=y.dtype)
     y = torch.nn.functional.pad(
@@ -176,7 +177,7 @@ class DictToAttrRecursive(dict):
     def __setattr__(self, key, value):
         if isinstance(value, dict):
             value = DictToAttrRecursive(value)
-        super(DictToAttrRecursive, self).__setitem__(key, value)
+        super().__setitem__(key, value)
         super().__setattr__(key, value)
 
     def __delattr__(self, item):
@@ -241,8 +242,7 @@ class T2SBlock:
 
         if padding_mask.dtype == torch.bool:
             return x.masked_fill(padding_mask, 0)
-        else:
-            return x * padding_mask
+        return x * padding_mask
 
     def process_prompt(self, x: torch.Tensor, attn_mask: torch.Tensor, padding_mask: Optional[torch.Tensor] = None):
         q, k, v = F.linear(self.to_mask(x, padding_mask), self.qkv_w, self.qkv_b).chunk(3, dim=-1)
@@ -345,11 +345,10 @@ class VitsModel(nn.Module):
                 self.hps["model"]["version"] = "v1"
             else:
                 self.hps["model"]["version"] = "v2"
+        elif version in ["v1", "v2", "v3", "v4", "v2Pro", "v2ProPlus"]:
+            self.hps["model"]["version"] = version
         else:
-            if version in ["v1", "v2", "v3", "v4", "v2Pro", "v2ProPlus"]:
-                self.hps["model"]["version"] = version
-            else:
-                raise ValueError(f"Unsupported version: {version}")
+            raise ValueError(f"Unsupported version: {version}")
 
         self.hps = DictToAttrRecursive(self.hps)
         self.hps.model.semantic_frame_rate = "25hz"
@@ -366,7 +365,9 @@ class VitsModel(nn.Module):
         self.vq_model = self.vq_model.to(device)
         self.vq_model.eval()
         self.hann_window = torch.hann_window(
-            self.hps.data.win_length, device=device, dtype=torch.float16 if is_half else torch.float32
+            self.hps.data.win_length,
+            device=device,
+            dtype=torch.float16 if is_half else torch.float32,
         )
 
     def forward(self, text_seq, pred_semantic, ref_audio, speed=1.0, sv_emb=None):
@@ -384,7 +385,7 @@ class VitsModel(nn.Module):
 
 class T2SModel(nn.Module):
     def __init__(self, raw_t2s: Text2SemanticLightningModule):
-        super(T2SModel, self).__init__()
+        super().__init__()
         self.model_dim = raw_t2s.model.model_dim
         self.embedding_dim = raw_t2s.model.embedding_dim
         self.num_head = raw_t2s.model.num_head
@@ -394,7 +395,7 @@ class T2SModel(nn.Module):
         # self.p_dropout = float(raw_t2s.model.p_dropout)
         self.EOS: int = int(raw_t2s.model.EOS)
         self.norm_first = raw_t2s.model.norm_first
-        assert self.EOS == self.vocab_size - 1
+        assert self.vocab_size - 1 == self.EOS
         self.hz = 50
 
         self.bert_proj = raw_t2s.model.bert_proj
@@ -457,7 +458,7 @@ class T2SModel(nn.Module):
 
         # avoid dtype inconsistency when exporting
         bert = bert.to(dtype=self.bert_proj.weight.dtype)
-        
+
         x = x + self.bert_proj(bert.transpose(1, 2))
         x: torch.Tensor = self.ar_text_position(x)
 
@@ -563,11 +564,15 @@ def build_phone_level_feature(res: Tensor, word2ph: IntTensor):
 
 class MyBertModel(torch.nn.Module):
     def __init__(self, bert_model):
-        super(MyBertModel, self).__init__()
+        super().__init__()
         self.bert = bert_model
 
     def forward(
-        self, input_ids: torch.Tensor, attention_mask: torch.Tensor, token_type_ids: torch.Tensor, word2ph: IntTensor
+        self,
+        input_ids: torch.Tensor,
+        attention_mask: torch.Tensor,
+        token_type_ids: torch.Tensor,
+        word2ph: IntTensor,
     ):
         outputs = self.bert(input_ids=input_ids, attention_mask=attention_mask, token_type_ids=token_type_ids)
         # res = torch.cat(outputs["hidden_states"][-3:-2], -1)[0][1:-1]
@@ -612,7 +617,7 @@ def export_bert(output_path):
             word2ph.append(2)
     ref_bert_inputs["word2ph"] = torch.Tensor(word2ph).int()
 
-    bert_model = AutoModelForMaskedLM.from_pretrained(bert_path, output_hidden_states=True, torchscript=True)
+    bert_model = AutoModelForMaskedLM.from_pretrained(bert_path, output_hidden_states=True, dtype=torch.float32)
     my_bert_model = MyBertModel(bert_model)
 
     ref_bert_inputs = {
@@ -633,7 +638,15 @@ def export_bert(output_path):
     print("#### exported bert ####")
 
 
-def export(gpt_path, vits_path, ref_audio_path, ref_text, output_path, export_bert_and_ssl=False, device="cpu"):
+def export(
+    gpt_path,
+    vits_path,
+    ref_audio_path,
+    ref_text,
+    output_path,
+    export_bert_and_ssl=False,
+    device="cpu",
+):
     if not os.path.exists(output_path):
         os.makedirs(output_path)
         print(f"目录已创建: {output_path}")
@@ -698,7 +711,16 @@ def export(gpt_path, vits_path, ref_audio_path, ref_text, output_path, export_be
 
     with torch.no_grad():
         gpt_sovits_export = torch.jit.trace(
-            gpt_sovits, example_inputs=(ssl_content, ref_audio_sr, ref_seq, text_seq, ref_bert, text_bert, top_k)
+            gpt_sovits,
+            example_inputs=(
+                ssl_content,
+                ref_audio_sr,
+                ref_seq,
+                text_seq,
+                ref_bert,
+                text_bert,
+                top_k,
+            ),
         )
 
         gpt_sovits_path = os.path.join(output_path, "gpt_sovits_model.pt")
@@ -864,7 +886,7 @@ class GPT_SoVITS(nn.Module):
 
 class ExportERes2NetV2(nn.Module):
     def __init__(self, sv_cn_model: SV):
-        super(ExportERes2NetV2, self).__init__()
+        super().__init__()
         self.bn1 = sv_cn_model.embedding_model.bn1
         self.conv1 = sv_cn_model.embedding_model.conv1
         self.layer1 = sv_cn_model.embedding_model.layer1
@@ -932,8 +954,6 @@ def test():
     parser.add_argument("--output_path", required=True, help="Path to the output directory")
 
     args = parser.parse_args()
-    gpt_path = args.gpt_model
-    vits_path = args.sovits_model
     ref_audio_path = args.ref_audio
     ref_text = args.ref_text
 
@@ -1021,8 +1041,9 @@ def test():
     soundfile.write("out.wav", audio.detach().cpu().numpy(), 32000)
 
 
-import text
 import json
+
+import text
 
 
 def export_symbel(version="v2"):

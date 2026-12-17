@@ -1,13 +1,11 @@
-# -*- coding:utf-8 -*-
-
 import argparse
 import os
 import sys
 import traceback
 
-import setuptools._distutils as _distutils
 import setuptools._distutils.util as _distutils_util
 import setuptools._distutils.version as _distutils_version
+from setuptools import _distutils
 
 sys.modules.setdefault("distutils", _distutils)
 sys.modules.setdefault("distutils.util", _distutils_util)
@@ -171,7 +169,12 @@ if __name__ == "__main__":
     parser.add_argument("-o", "--output_folder", type=str, required=True, help="Output folder to store transcriptions.")
     parser.add_argument("-s", "--model_size", type=str, default="large", help="Model Size of FunASR is Large")
     parser.add_argument(
-        "-l", "--language", type=str, default="zh", choices=["zh", "yue", "ja", "en", "ko", "auto"], help="Language of the audio files."
+        "-l",
+        "--language",
+        type=str,
+        default="zh",
+        choices=["zh", "yue", "ja", "en", "ko", "auto"],
+        help="Language of the audio files.",
     )
     parser.add_argument(
         "-p", "--precision", type=str, default="float16", choices=["float16", "float32"], help="fp16 or fp32"

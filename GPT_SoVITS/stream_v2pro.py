@@ -1,20 +1,30 @@
 # 这是一个实验性质的实现，旨在探索 stream infer 的可能性。(xiao hai xie zhe wan de)
 from typing import List
-from export_torch_script import ExportERes2NetV2, SSLModel, T2SModel, VitsModel, get_raw_t2s_model, init_sv_cn, resamplex, sample, spectrogram_torch
+
 import export_torch_script
-from my_utils import load_audio
+import matplotlib.pyplot as plt
+import soundfile
 import torch
+from export_torch_script import (
+    ExportERes2NetV2,
+    SSLModel,
+    T2SModel,
+    VitsModel,
+    get_raw_t2s_model,
+    init_sv_cn,
+    resamplex,
+    sample,
+    spectrogram_torch,
+)
+from inference_webui import get_phones_and_bert
+from my_utils import load_audio
 from torch import LongTensor, Tensor, nn
 from torch.nn import functional as F
-
-import soundfile
-from inference_webui import get_phones_and_bert
-import matplotlib.pyplot as plt
 
 
 class StreamT2SModel(nn.Module):
     def __init__(self, t2s: T2SModel):
-        super(StreamT2SModel, self).__init__()
+        super().__init__()
         self.t2s = t2s
 
     @torch.jit.export
@@ -45,7 +55,6 @@ class StreamT2SModel(nn.Module):
 
         y_emb = self.t2s.ar_audio_embedding(y)
         y_len: int = y_emb.shape[1]
-        prefix_len = y.shape[1]
         y_pos = self.t2s.ar_audio_position(y_emb)
         xy_pos = torch.concat([x, y_pos], dim=1)
 
@@ -69,23 +78,17 @@ class StreamT2SModel(nn.Module):
             .to(device=x.device, dtype=torch.bool)
         )
 
-        xy_dec, k_cache, v_cache = self.t2s.t2s_transformer.process_prompt(
-            xy_pos, xy_attn_mask, None
-        )
+        xy_dec, k_cache, v_cache = self.t2s.t2s_transformer.process_prompt(xy_pos, xy_attn_mask, None)
 
         logits = self.t2s.ar_predict_layer(xy_dec[:, -1])
         logits = logits[:, :-1]
-        samples = sample(
-            logits, y, top_k=top_k, top_p=1, repetition_penalty=1.35, temperature=1.0
-        )[0]
+        samples = sample(logits, y, top_k=top_k, top_p=1, repetition_penalty=1.35, temperature=1.0)[0]
         y = torch.concat([y, samples], dim=1)
         y_emb: Tensor = self.t2s.ar_audio_embedding(y[:, -1:])
         xy_pos: Tensor = (
             y_emb * self.t2s.ar_audio_position.x_scale
             + self.t2s.ar_audio_position.alpha
-            * self.t2s.ar_audio_position.pe[:, y_len].to(
-                dtype=y_emb.dtype, device=y_emb.device
-            )
+            * self.t2s.ar_audio_position.pe[:, y_len].to(dtype=y_emb.dtype, device=y_emb.device)
         )
 
         return y_len, y, xy_pos, k_cache, v_cache
@@ -103,17 +106,13 @@ class StreamT2SModel(nn.Module):
     ) -> tuple[Tensor, Tensor, int, List[Tensor], List[Tensor]]:
         # [1, N] [N_layer, N, 1, 512] [N_layer, N, 1, 512] [1, N, 512] [1] [1, N, 512] [1, N]
         # y, k, v, y_emb, logits, samples = self.stage_decoder(y, k, v, y_emb, x_example)
-        xy_dec, k_cache, v_cache = self.t2s.t2s_transformer.decode_next_token(
-            xy_pos, k_cache, v_cache
-        )
+        xy_dec, k_cache, v_cache = self.t2s.t2s_transformer.decode_next_token(xy_pos, k_cache, v_cache)
         logits = self.t2s.ar_predict_layer(xy_dec[:, -1])
 
         if idx < 11:  ###至少预测出10个token不然不给停止（0.4s）
             logits = logits[:, :-1]
 
-        samples = sample(
-            logits, y, top_k=top_k, top_p=1, repetition_penalty=1.35, temperature=1.0
-        )[0]
+        samples = sample(logits, y, top_k=top_k, top_p=1, repetition_penalty=1.35, temperature=1.0)[0]
 
         y = torch.concat([y, samples], dim=1)
         last_token = int(samples[0, 0])
@@ -121,7 +120,7 @@ class StreamT2SModel(nn.Module):
         # if early_stop_num != -1 and (y.shape[1] - prefix_len) > early_stop_num:
         #     stop = True
         if torch.argmax(logits, dim=-1)[0] == self.t2s.EOS or samples[0, 0] == self.t2s.EOS:
-            return y[:,:-1], xy_pos, self.t2s.EOS, k_cache, v_cache
+            return y[:, :-1], xy_pos, self.t2s.EOS, k_cache, v_cache
 
         # if stop:
         #     if y.shape[1] == 0:
@@ -132,9 +131,7 @@ class StreamT2SModel(nn.Module):
         xy_pos = (
             y_emb * self.t2s.ar_audio_position.x_scale
             + self.t2s.ar_audio_position.alpha
-            * self.t2s.ar_audio_position.pe[:, y_len + idx].to(
-                dtype=y_emb.dtype, device=y_emb.device
-            )
+            * self.t2s.ar_audio_position.pe[:, y_len + idx].to(dtype=y_emb.dtype, device=y_emb.device)
         )
         return y, xy_pos, last_token, k_cache, v_cache
 
@@ -148,11 +145,11 @@ class StreamT2SModel(nn.Module):
         k_cache: List[Tensor],
         v_cache: List[Tensor],
     ):
-        return self.decode_next_token(idx,top_k,y_len,y,xy_pos,k_cache,v_cache)
+        return self.decode_next_token(idx, top_k, y_len, y, xy_pos, k_cache, v_cache)
 
 
 class StepVitsModel(nn.Module):
-    def __init__(self, vits: VitsModel,sv_model:ExportERes2NetV2):
+    def __init__(self, vits: VitsModel, sv_model: ExportERes2NetV2):
         super().__init__()
         self.hps = vits.hps
         self.vq_model = vits.vq_model
@@ -179,9 +176,7 @@ class StepVitsModel(nn.Module):
         return codes[0]
 
     def forward(self, pred_semantic, text_seq, refer, sv_emb=None):
-        return self.vq_model(
-            pred_semantic, text_seq, refer, speed=1.0, sv_emb=sv_emb
-        )[0, 0]
+        return self.vq_model(pred_semantic, text_seq, refer, speed=1.0, sv_emb=sv_emb)[0, 0]
 
 
 @torch.jit.script
@@ -190,9 +185,7 @@ def find_best_audio_offset_fast(reference_audio: Tensor, search_audio: Tensor):
     search_len = len(search_audio)
 
     if search_len < ref_len:
-        raise ValueError(
-            f"搜索音频长度 ({search_len}) 必须大于等于参考音频长度 ({ref_len})"
-        )
+        raise ValueError(f"搜索音频长度 ({search_len}) 必须大于等于参考音频长度 ({ref_len})")
 
     # 使用F.conv1d计算原始互相关
     reference_flipped = reference_audio.unsqueeze(0).unsqueeze(0)
@@ -210,9 +203,7 @@ def find_best_audio_offset_fast(reference_audio: Tensor, search_audio: Tensor):
     # 计算搜索音频每个位置的平方和（滑动窗口）
     search_squared = search_audio**2
     search_squared_padded = search_squared.unsqueeze(0).unsqueeze(0)
-    ones_kernel = torch.ones(
-        1, 1, ref_len, dtype=search_audio.dtype, device=search_audio.device
-    )
+    ones_kernel = torch.ones(1, 1, ref_len, dtype=search_audio.dtype, device=search_audio.device)
 
     segment_squared_sums = F.conv1d(search_squared_padded, ones_kernel).squeeze()
 
@@ -237,6 +228,7 @@ def find_best_audio_offset_fast(reference_audio: Tensor, search_audio: Tensor):
 
 import time
 
+
 def test_stream(
     gpt_path,
     vits_path,
@@ -248,16 +240,14 @@ def test_stream(
     is_half=True,
 ):
     if export_torch_script.sv_cn_model == None:
-        init_sv_cn(device,is_half)
+        init_sv_cn(device, is_half)
 
     ref_audio = torch.tensor([load_audio(ref_audio_path, 16000)]).float()
     ssl = SSLModel()
 
     print(f"device: {device}")
 
-    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(
-        ref_text, "all_zh", "v2"
-    )
+    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
     ref_seq = torch.LongTensor([ref_seq_id]).to(device)
     ref_bert = ref_bert_T.T
     if is_half:
@@ -265,7 +255,9 @@ def test_stream(
     ref_bert = ref_bert.to(ref_seq.device)
 
     text_seq_id, text_bert_T, norm_text = get_phones_and_bert(
-        "这是一个简单的示例，真没想到这么简单就完成了，真的神奇，接下来我们说说狐狸,可能这就是狐狸吧.它有长长的尾巴，尖尖的耳朵，传说中还有九条尾巴。你觉得狐狸神奇吗？", "auto", "v2"
+        "这是一个简单的示例，真没想到这么简单就完成了，真的神奇，接下来我们说说狐狸,可能这就是狐狸吧.它有长长的尾巴，尖尖的耳朵，传说中还有九条尾巴。你觉得狐狸神奇吗？",
+        "auto",
+        "v2",
     )
     text_seq = torch.LongTensor([text_seq_id]).to(device)
     text_bert = text_bert_T.T
@@ -281,7 +273,7 @@ def test_stream(
     sv_model = ExportERes2NetV2(export_torch_script.sv_cn_model)
 
     # vits_path = "SoVITS_weights_v2/xw_e8_s216.pth"
-    vits = VitsModel(vits_path, version,is_half=is_half,device=device)
+    vits = VitsModel(vits_path, version, is_half=is_half, device=device)
     vits.eval()
 
     # gpt_path = "GPT_weights_v2/xw-e15.ckpt"
@@ -316,7 +308,7 @@ def test_stream(
 
     audio_16k = resamplex(ref_audio_sr, 32000, 16000).to(ref_audio_sr.dtype)
     sv_emb = sv_model(audio_16k)
-    print("text_seq",text_seq.shape)
+    print("text_seq", text_seq.shape)
 
     refer = spectrogram_torch(
         vits.hann_window,
@@ -344,92 +336,94 @@ def test_stream(
     while True:
         y, xy_pos, last_token, k_cache, v_cache = stream_t2s(idx, top_k, y_len, y, xy_pos, k_cache, v_cache)
         # print("y.shape:", y.shape)
-        stop = last_token==t2s.EOS
-        print('idx:',idx , 'y.shape:', y.shape, y.shape[1]-idx)
+        stop = last_token == t2s.EOS
+        print("idx:", idx, "y.shape:", y.shape, y.shape[1] - idx)
 
-        if last_token < 50 and idx-last_idx > (len(audios)+1) * 25 and idx > cut_id:
+        if last_token < 50 and idx - last_idx > (len(audios) + 1) * 25 and idx > cut_id:
             cut_id = idx + 7
-            print('trigger:',idx, last_idx, y[:,-idx+last_idx:], y[:,-idx+last_idx:].shape)
+            print("trigger:", idx, last_idx, y[:, -idx + last_idx :], y[:, -idx + last_idx :].shape)
             # y = torch.cat([y, y[:,-1:]], dim=1)
             # idx+=1
 
-        if stop :
-            idx -=1
-            print('stop')
-            print(idx, y[:,-idx+last_idx:])
-            print(idx,last_idx, y.shape)
-            print(y[:,-idx:-idx+20])
-
+        if stop:
+            idx -= 1
+            print("stop")
+            print(idx, y[:, -idx + last_idx :])
+            print(idx, last_idx, y.shape)
+            print(y[:, -idx : -idx + 20])
 
         # 玄学这档子事说不清楚
         if idx == cut_id or stop:
             print(f"idx: {idx}, last_idx: {last_idx}, cut_id: {cut_id}, stop: {stop}")
-            audio = vits.vq_model(y[:,-idx:].unsqueeze(0), text_seq, refer, speed=1.0, sv_emb=sv_emb)[0, 0]
+            audio = vits.vq_model(y[:, -idx:].unsqueeze(0), text_seq, refer, speed=1.0, sv_emb=sv_emb)[0, 0]
             full_audios.append(audio)
             if last_idx == 0:
-                last_audio_ret = audio[-1280*8:-1280*8+256]
-                audio = audio[:-1280*8]
+                last_audio_ret = audio[-1280 * 8 : -1280 * 8 + 256]
+                audio = audio[: -1280 * 8]
                 raw_audios.append(audio)
                 et = time.time()
+            elif stop:
+                audio_ = audio[last_idx * 1280 - 1280 * 8 :]
+                raw_audios.append(audio_)
+                i, x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
+                offset_index.append(i)
+                audio = audio_[i:]
             else:
-                if stop:
-                    audio_ = audio[last_idx*1280 -1280*8:]
-                    raw_audios.append(audio_)
-                    i, x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
-                    offset_index.append(i)
-                    audio = audio_[i:]
-                else:
-                    audio_ = audio[last_idx*1280 -1280*8:-1280*8]
-                    raw_audios.append(audio_)
-                    i, x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
-                    offset_index.append(i)
-                    last_audio_ret = audio[-1280*8:-1280*8+256]
-                    audio = audio_[i:]
+                audio_ = audio[last_idx * 1280 - 1280 * 8 : -1280 * 8]
+                raw_audios.append(audio_)
+                i, x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
+                offset_index.append(i)
+                last_audio_ret = audio[-1280 * 8 : -1280 * 8 + 256]
+                audio = audio_[i:]
             last_idx = idx
             # print(f'write {output_path}/out_{audio_index}')
             # soundfile.write(f"{output_path}/out_{audio_index}.wav", audio.float().detach().cpu().numpy(), 32000)
             audios.append(audio)
         # print(idx,'/',1500 , y.shape, y[0,-1].item(), stop)
-        if idx>1500:
+        if idx > 1500:
             break
 
         if stop:
             break
 
-        idx+=1
+        idx += 1
 
     at = time.time()
 
-    for (i,a) in enumerate(audios):
-        print(f'write {output_path}/out_{i}')
+    for i, a in enumerate(audios):
+        print(f"write {output_path}/out_{i}")
         soundfile.write(f"{output_path}/out_{i}.wav", a.float().detach().cpu().numpy(), 32000)
-        
+
     print(f"frist token: {et - st:.4f} seconds")
     print(f"all token: {at - st:.4f} seconds")
-    audio = vits.vq_model(y[:,-idx:].unsqueeze(0), text_seq, refer, speed=1.0, sv_emb=sv_emb)[0, 0]
+    audio = vits.vq_model(y[:, -idx:].unsqueeze(0), text_seq, refer, speed=1.0, sv_emb=sv_emb)[0, 0]
     soundfile.write(f"{output_path}/out_final.wav", audio.float().detach().cpu().numpy(), 32000)
     audio = torch.cat(audios, dim=0)
     soundfile.write(f"{output_path}/out.wav", audio.float().detach().cpu().numpy(), 32000)
     audio_raw = torch.cat(raw_audios, dim=0)
     soundfile.write(f"{output_path}/out.raw.wav", audio_raw.float().detach().cpu().numpy(), 32000)
-    
 
-    colors = ['red', 'green', 'blue', 'orange', 'purple', 'cyan', 'magenta', 'yellow']
+    colors = ["red", "green", "blue", "orange", "purple", "cyan", "magenta", "yellow"]
 
     max_duration = full_audios[-1].shape[0]
     plt.xlim(0, max_duration)
 
     last_line = 0
 
-    for i,a in enumerate(full_audios):
-        plt.plot((a+2.0*i).float().detach().cpu().numpy(), color=colors[i], alpha=0.5, label=f"Audio {i}")
+    for i, a in enumerate(full_audios):
+        plt.plot(
+            (a + 2.0 * i).float().detach().cpu().numpy(),
+            color=colors[i],
+            alpha=0.5,
+            label=f"Audio {i}",
+        )
         # plt.axvline(x=last_line, color=colors[i], linestyle='--')
-        last_line = a.shape[0]-8*1280
-        plt.axvline(x=last_line, color=colors[i], linestyle='--')
-    
-    plt.plot((audio-2.0).float().detach().cpu().numpy(), color='black', label='Final Audio')
+        last_line = a.shape[0] - 8 * 1280
+        plt.axvline(x=last_line, color=colors[i], linestyle="--")
 
-    plt.plot((audio_raw-4.0).float().detach().cpu().numpy(), color='cyan', label='Raw Audio')
+    plt.plot((audio - 2.0).float().detach().cpu().numpy(), color="black", label="Final Audio")
+
+    plt.plot((audio_raw - 4.0).float().detach().cpu().numpy(), color="cyan", label="Raw Audio")
 
     print("offset_index:", offset_index)
     plt.show()
@@ -447,16 +441,14 @@ def export_prov2(
     lang="auto",
 ):
     if export_torch_script.sv_cn_model == None:
-        init_sv_cn(device,is_half)
+        init_sv_cn(device, is_half)
 
     ref_audio = torch.tensor([load_audio(ref_audio_path, 16000)]).float()
     ssl = SSLModel()
 
     print(f"device: {device}")
 
-    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(
-        ref_text, lang, "v2"
-    )
+    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(ref_text, lang, "v2")
     ref_seq = torch.LongTensor([ref_seq_id]).to(device)
     ref_bert = ref_bert_T.T
     if is_half:
@@ -464,7 +456,9 @@ def export_prov2(
     ref_bert = ref_bert.to(ref_seq.device)
 
     text_seq_id, text_bert_T, norm_text = get_phones_and_bert(
-        "这是一个简单的示例，真没想到这么简单就完成了.The King and His Stories.Once there was a king.He likes to write stories, but his stories were not good.", "auto", "v2"
+        "这是一个简单的示例，真没想到这么简单就完成了.The King and His Stories.Once there was a king.He likes to write stories, but his stories were not good.",
+        "auto",
+        "v2",
     )
     text_seq = torch.LongTensor([text_seq_id]).to(device)
     text_bert = text_bert_T.T
@@ -480,7 +474,7 @@ def export_prov2(
     sv_model = ExportERes2NetV2(export_torch_script.sv_cn_model)
 
     # vits_path = "SoVITS_weights_v2/xw_e8_s216.pth"
-    vits = VitsModel(vits_path, version,is_half=is_half,device=device)
+    vits = VitsModel(vits_path, version, is_half=is_half, device=device)
     vits.eval()
     vits = StepVitsModel(vits, sv_model)
 
@@ -514,10 +508,10 @@ def export_prov2(
 
     audio_16k = resamplex(ref_audio_sr, 32000, 16000).to(ref_audio_sr.dtype)
     sv_emb = sv_model(audio_16k)
-    print("text_seq",text_seq.shape)
+    print("text_seq", text_seq.shape)
     # torch.jit.trace()
 
-    refer,sv_emb = vits.ref_handle(ref_audio_sr)
+    refer, sv_emb = vits.ref_handle(ref_audio_sr)
 
     st = time.time()
     et = time.time()
@@ -529,22 +523,22 @@ def export_prov2(
         y, xy_pos, last_token, k_cache, v_cache = stream_t2s(idx, top_k, y_len, y, xy_pos, k_cache, v_cache)
         # print("y.shape:", y.shape)
 
-        idx+=1
+        idx += 1
         # print(idx,'/',1500 , y.shape, y[0,-1].item(), stop)
-        if idx>1500:
+        if idx > 1500:
             break
 
         if last_token == t2s.EOS:
             break
 
     at = time.time()
-    print("EOS:",t2s.EOS)
+    print("EOS:", t2s.EOS)
 
     print(f"frist token: {et - st:.4f} seconds")
     print(f"all token: {at - st:.4f} seconds")
     print("sv_emb", sv_emb.shape)
-    print("refer",refer.shape)
-    y = y[:,-idx:].unsqueeze(0)
+    print("refer", refer.shape)
+    y = y[:, -idx:].unsqueeze(0)
     print("y", y.shape)
     audio = vits(y, text_seq, refer, sv_emb)
     soundfile.write(f"{output_path}/out_final.wav", audio.float().detach().cpu().numpy(), 32000)
@@ -568,27 +562,20 @@ def export_prov2(
     torch.jit.trace_module(vits, inputs=inputs, optimize=True).save(f"{output_path}/vits.pt")
     torch.jit.script(find_best_audio_offset_fast, optimize=True).save(f"{output_path}/find_best_audio_offset_fast.pt")
 
+
 import argparse
 import os
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="GPT-SoVITS Command Line Tool")
     parser.add_argument("--gpt_model", required=True, help="Path to the GPT model file")
-    parser.add_argument(
-        "--sovits_model", required=True, help="Path to the SoVITS model file"
-    )
-    parser.add_argument(
-        "--ref_audio", required=True, help="Path to the reference audio file"
-    )
-    parser.add_argument(
-        "--ref_text", required=True, help="Path to the reference text file"
-    )
-    parser.add_argument(
-        "--output_path", required=True, help="Path to the output directory"
-    )
+    parser.add_argument("--sovits_model", required=True, help="Path to the SoVITS model file")
+    parser.add_argument("--ref_audio", required=True, help="Path to the reference audio file")
+    parser.add_argument("--ref_text", required=True, help="Path to the reference text file")
+    parser.add_argument("--output_path", required=True, help="Path to the output directory")
     parser.add_argument("--device", help="Device to use", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--version", help="version of the model", default="v2Pro")
-    parser.add_argument("--no-half", action="store_true", help = "Do not use half precision for model weights")
+    parser.add_argument("--no-half", action="store_true", help="Do not use half precision for model weights")
     parser.add_argument("--lang", default="auto", help="Language for text processing (default: auto)")
 
     args = parser.parse_args()

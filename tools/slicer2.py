@@ -13,11 +13,11 @@ def get_rms(
 
     axis = -1
     # put our new within-frame axis at the end for now
-    out_strides = y.strides + tuple([y.strides[axis]])
+    out_strides = y.strides + (y.strides[axis],)
     # Reduce the shape on the framing axis
     x_shape_trimmed = list(y.shape)
     x_shape_trimmed[axis] -= frame_length - 1
-    out_shape = tuple(x_shape_trimmed) + tuple([frame_length])
+    out_shape = tuple(x_shape_trimmed) + (frame_length,)
     xw = np.lib.stride_tricks.as_strided(y, shape=out_shape, strides=out_strides)
     if axis < 0:
         target_axis = axis - 1
@@ -60,8 +60,7 @@ class Slicer:
     def _apply_slice(self, waveform, begin, end):
         if len(waveform.shape) > 1:
             return waveform[:, begin * self.hop_size : min(waveform.shape[1], end * self.hop_size)]
-        else:
-            return waveform[begin * self.hop_size : min(waveform.shape[0], end * self.hop_size)]
+        return waveform[begin * self.hop_size : min(waveform.shape[0], end * self.hop_size)]
 
     # @timeit
     def slice(self, waveform):
@@ -129,27 +128,26 @@ class Slicer:
         ####音频+起始时间+终止时间
         if len(sil_tags) == 0:
             return [[waveform, 0, int(total_frames * self.hop_size)]]
-        else:
-            chunks = []
-            if sil_tags[0][0] > 0:
-                chunks.append([self._apply_slice(waveform, 0, sil_tags[0][0]), 0, int(sil_tags[0][0] * self.hop_size)])
-            for i in range(len(sil_tags) - 1):
-                chunks.append(
-                    [
-                        self._apply_slice(waveform, sil_tags[i][1], sil_tags[i + 1][0]),
-                        int(sil_tags[i][1] * self.hop_size),
-                        int(sil_tags[i + 1][0] * self.hop_size),
-                    ]
-                )
-            if sil_tags[-1][1] < total_frames:
-                chunks.append(
-                    [
-                        self._apply_slice(waveform, sil_tags[-1][1], total_frames),
-                        int(sil_tags[-1][1] * self.hop_size),
-                        int(total_frames * self.hop_size),
-                    ]
-                )
-            return chunks
+        chunks = []
+        if sil_tags[0][0] > 0:
+            chunks.append([self._apply_slice(waveform, 0, sil_tags[0][0]), 0, int(sil_tags[0][0] * self.hop_size)])
+        for i in range(len(sil_tags) - 1):
+            chunks.append(
+                [
+                    self._apply_slice(waveform, sil_tags[i][1], sil_tags[i + 1][0]),
+                    int(sil_tags[i][1] * self.hop_size),
+                    int(sil_tags[i + 1][0] * self.hop_size),
+                ]
+            )
+        if sil_tags[-1][1] < total_frames:
+            chunks.append(
+                [
+                    self._apply_slice(waveform, sil_tags[-1][1], total_frames),
+                    int(sil_tags[-1][1] * self.hop_size),
+                    int(total_frames * self.hop_size),
+                ]
+            )
+        return chunks
 
 
 def main():

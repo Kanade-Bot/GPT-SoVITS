@@ -248,7 +248,7 @@ class T2SStageDecoder(nn.Module):
 
 class Text2SemanticDecoder(nn.Module):
     def __init__(self, config, norm_first=False, top_k=3):
-        super(Text2SemanticDecoder, self).__init__()
+        super().__init__()
         self.model_dim = config["model"]["hidden_dim"]
         self.embedding_dim = config["model"]["embedding_dim"]
         self.num_head = config["model"]["head"]
@@ -259,7 +259,7 @@ class Text2SemanticDecoder(nn.Module):
         self.p_dropout = float(config["model"]["dropout"])
         self.EOS = config["model"]["EOS"]
         self.norm_first = norm_first
-        assert self.EOS == self.vocab_size - 1
+        assert self.vocab_size - 1 == self.EOS
         self.bert_proj = nn.Linear(1024, self.embedding_dim)
         self.ar_text_embedding = TokenEmbedding(self.embedding_dim, self.phoneme_vocab_size, self.p_dropout)
         self.ar_text_position = SinePositionalEmbedding(self.embedding_dim, dropout=0.1, scale=False, alpha=True)

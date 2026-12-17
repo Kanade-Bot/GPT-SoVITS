@@ -14,7 +14,6 @@ from rich.table import Column, Table
 from rich.text import Text
 from rich.traceback import Traceback, install
 
-
 console = Console(stderr=False)
 install(console=console)
 
@@ -198,7 +197,7 @@ def tb(show_locals: bool = True):
     return tb
 
 
-__all__ = ["logger", "console", "tb", "SpeedColumnToken", "SpeedColumnIteration"]
+__all__ = ["SpeedColumnIteration", "SpeedColumnToken", "console", "logger", "tb"]
 
 
 class Timer:
@@ -228,8 +227,7 @@ class Timer:
 
         if debug:
             return _Ctx()
-        else:
-            return nullcontext()
+        return nullcontext()
 
     def clear(self):
         self.records.clear()
@@ -268,6 +266,6 @@ def format_sig(x: float, sig=4):
 
 if __name__ == "__main__":
     try:
-        raise RuntimeError()
+        raise RuntimeError
     except Exception:
         logger.bind(show_locals=False).exception("TEST")

@@ -14,7 +14,6 @@ import torch
 from rich.progress import BarColumn, Progress, TextColumn
 
 from ...logger import SpeedColumnToken, Timer, console, logger
-
 from .runner import ModelRunner
 from .structs import (
     T2SEngineProtocol,
@@ -25,7 +24,6 @@ from .structs import (
     T2SStreamResponse,
 )
 from .t2s_model_abc import T2SDecoderABC
-
 
 timer = Timer("T2S Engine Torch")
 
@@ -210,7 +208,7 @@ class T2SEngine(T2SEngineProtocol):
             logger.error(f"T2S request {session.request_id} failed: {exception}")
             traceback.print_exc()
 
-        tokens_out = session.y_results[:request.valid_length] if exception is None else None
+        tokens_out = session.y_results[: request.valid_length] if exception is None else None
 
         result = T2SResult(
             result=tokens_out if not exception else None,
