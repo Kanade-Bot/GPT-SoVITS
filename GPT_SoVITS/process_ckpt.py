@@ -12,6 +12,8 @@ i18n = I18nAuto()
 def my_save(fea, path):  #####fix issue: torch.save doesn't support chinese path
     dir = os.path.dirname(path)
     name = os.path.basename(path)
+    if dir:  # 目标目录不存在时创建（权重目录已改为按需创建）
+        os.makedirs(dir, exist_ok=True)
     tmp_path = "%s.pth" % (ttime())
     torch.save(fea, tmp_path)
     shutil.move(tmp_path, "%s/%s" % (dir, name))
@@ -30,6 +32,9 @@ model_version2byte = {
 
 
 def my_save2(fea, path, model_version):
+    dir = os.path.dirname(path)
+    if dir:  # 目标目录不存在时创建（权重目录已改为按需创建）
+        os.makedirs(dir, exist_ok=True)
     bio = BytesIO()
     torch.save(fea, bio)
     bio.seek(0)
@@ -90,8 +95,16 @@ hash_pretrained_dict = {
     "43797be674a37c1c83ee81081941ed0f": ["v2", "v3", False],  # s2Gv3.pth#sovits_v3_pretrained
     "6642b37f3dbb1f76882b69937c95a5f3": ["v2", "v2", False],  # s2G2333K.pth#sovits_v2_pretrained
     "4f26b9476d0c5033e04162c486074374": ["v2", "v4", False],  # s2Gv4.pth#sovits_v4_pretrained
-    "c7e9fce2223f3db685cdfa1e6368728a": ["v2", "v2Pro", False],  # s2Gv2Pro.pth#sovits_v2Pro_pretrained
-    "66b313e39455b57ab1b0bc0b239c9d0a": ["v2", "v2ProPlus", False],  # s2Gv2ProPlus.pth#sovits_v2ProPlus_pretrained
+    "c7e9fce2223f3db685cdfa1e6368728a": [
+        "v2",
+        "v2Pro",
+        False,
+    ],  # s2Gv2Pro.pth#sovits_v2Pro_pretrained
+    "66b313e39455b57ab1b0bc0b239c9d0a": [
+        "v2",
+        "v2ProPlus",
+        False,
+    ],  # s2Gv2ProPlus.pth#sovits_v2ProPlus_pretrained
     "c4ce1f839a0d271e41963f9fb16ade76": ["v2", "v5dev", False],  # s2Gv5dev.pth
     "6bc5cb2a195cc8ec22b2e723cd4d6f47": ["v2", "v5turbo", False],  # s2Gv5turbo.pth
 }

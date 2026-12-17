@@ -10,6 +10,11 @@ logs
 SoVITS_weights*/
 GPT_weights*/
 TEMP
+# 本地数据与日志（数据集、评估产物、训练日志、私密配置等），不入库
+/local/
+# 运行时自动生成的文件
+GPT_SoVITS/text/ja_userdic/user.dict
+GPT_SoVITS/text/ja_userdic/userdict.md5
 weight.json
 ffmpeg*
 ffprobe*

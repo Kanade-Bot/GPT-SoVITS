@@ -119,7 +119,9 @@ def set_default():
         default_batch_size = int(minmem // 2 if version not in v3v4set else minmem // 8)
         default_batch_size_s1 = int(minmem // 2)
     else:
-        default_batch_size = default_batch_size_s1 = int(psutil.virtual_memory().total / 1024 / 1024 / 1024 / 4)
+        default_batch_size = default_batch_size_s1 = int(
+            psutil.virtual_memory().total / 1024 / 1024 / 1024 / 4
+        )
     if version not in v3v4set:
         default_sovits_epoch = 8
         default_sovits_save_every_epoch = 4
@@ -190,16 +192,13 @@ for key in pretrained_gpt_name.keys():
         pretrained_gpt_name[key] = ""
 
 from config import (
-    GPT_weight_root,
     GPT_weight_version2root,
-    SoVITS_weight_root,
     SoVITS_weight_version2root,
     change_choices,
     get_weights_names,
 )
 
-for root in SoVITS_weight_root + GPT_weight_root:
-    os.makedirs(root, exist_ok=True)
+# GPT_weights*/、SoVITS_weights* 目录不在启动时预建，保存权重时按需创建（见 GPT_SoVITS/process_ckpt.py）
 SoVITS_names, GPT_names = get_weights_names()
 
 p_label = None
@@ -329,7 +328,9 @@ def change_uvr5():
 process_name_tts = i18n("TTS推理WebUI")
 
 
-def change_tts_inference(bert_path, cnhubert_base_path, gpu_number, gpt_path, sovits_path, batched_infer_enabled):
+def change_tts_inference(
+    bert_path, cnhubert_base_path, gpu_number, gpt_path, sovits_path, batched_infer_enabled
+):
     global p_tts_inference
     if batched_infer_enabled:
         cmd = '"%s" -s GPT_SoVITS/inference_webui_fast.py "%s"' % (python_exec, language)
@@ -544,7 +545,10 @@ def open1Ba(
         if version in ["v1", "v2", "v2Pro", "v2ProPlus"]:
             cmd = '"%s" -s GPT_SoVITS/s2_train.py --config "%s"' % (python_exec, tmp_config_path)
         else:
-            cmd = '"%s" -s GPT_SoVITS/s2_train_v3_lora.py --config "%s"' % (python_exec, tmp_config_path)
+            cmd = '"%s" -s GPT_SoVITS/s2_train_v3_lora.py --config "%s"' % (
+                python_exec,
+                tmp_config_path,
+            )
         yield (
             process_info(process_name_sovits, "opened"),
             {"__type__": "update", "visible": False},
@@ -605,7 +609,9 @@ def open1Bb(
     if p_train_GPT == None:
         exp_name = exp_name.rstrip(" ")
         with open(
-            "GPT_SoVITS/configs/s1longer.yaml" if version == "v1" else "GPT_SoVITS/configs/s1longer-v2.yaml"
+            "GPT_SoVITS/configs/s1longer.yaml"
+            if version == "v1"
+            else "GPT_SoVITS/configs/s1longer-v2.yaml"
         ) as f:
             data = f.read()
             data = yaml.load(data, Loader=yaml.FullLoader)
@@ -682,7 +688,9 @@ ps_slice = []
 process_name_slice = i18n("语音切分")
 
 
-def open_slice(inp, opt_root, threshold, min_length, min_interval, hop_size, max_sil_kept, _max, alpha, n_parts):
+def open_slice(
+    inp, opt_root, threshold, min_length, min_interval, hop_size, max_sil_kept, _max, alpha, n_parts
+):
     global ps_slice
     inp = my_utils.clean_path(inp)
     opt_root = my_utils.clean_path(opt_root)
@@ -1275,13 +1283,23 @@ def switch_version(version_):
     set_default()
     return (
         {"__type__": "update", "value": pretrained_sovits_name[version]},
-        {"__type__": "update", "value": pretrained_sovits_name[version].replace("s2G", "s2D") if version not in v3v4set else "", "visible": version not in v3v4set},
+        {
+            "__type__": "update",
+            "value": pretrained_sovits_name[version].replace("s2G", "s2D")
+            if version not in v3v4set
+            else "",
+            "visible": version not in v3v4set,
+        },
         {"__type__": "update", "value": pretrained_gpt_name[version]},
         {"__type__": "update", "value": pretrained_gpt_name[version]},
         {"__type__": "update", "value": pretrained_sovits_name[version]},
         {"__type__": "update", "value": default_batch_size, "maximum": default_max_batch_size},
         {"__type__": "update", "value": default_sovits_epoch, "maximum": max_sovits_epoch},
-        {"__type__": "update", "value": default_sovits_save_every_epoch, "maximum": max_sovits_save_every_epoch},
+        {
+            "__type__": "update",
+            "value": default_sovits_save_every_epoch,
+            "maximum": max_sovits_save_every_epoch,
+        },
         {"__type__": "update", "visible": True if version not in v3v4set else False},
         {
             "__type__": "update",
@@ -1308,48 +1326,67 @@ def sync(text):
 with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css) as app:
     gr.HTML(
         top_html.format(
-            i18n("本软件以MIT协议开源, 作者不对软件具备任何控制力, 使用软件者、传播软件导出的声音者自负全责.")
+            i18n(
+                "本软件以MIT协议开源, 作者不对软件具备任何控制力, 使用软件者、传播软件导出的声音者自负全责."
+            )
             + i18n("如不认可该条款, 则不能使用或引用软件包内任何代码和文件. 详见根目录LICENSE.")
         ),
         elem_classes="markdown",
     )
 
     with gr.Tabs():
-        with gr.TabItem("0-" + i18n("前置数据集获取工具")):  # 提前随机切片防止uvr5爆内存->uvr5->slicer->asr->打标
+        with gr.TabItem(
+            "0-" + i18n("前置数据集获取工具")
+        ):  # 提前随机切片防止uvr5爆内存->uvr5->slicer->asr->打标
             with gr.Accordion(label="0a-" + i18n("UVR5人声伴奏分离&去混响去延迟工具")):
                 with gr.Row():
                     with gr.Column(scale=3):
                         with gr.Row():
                             uvr5_info = gr.Textbox(label=process_info(process_name_uvr5, "info"))
                     open_uvr5 = gr.Button(
-                        value=process_info(process_name_uvr5, "open"), variant="primary", visible=True
+                        value=process_info(process_name_uvr5, "open"),
+                        variant="primary",
+                        visible=True,
                     )
                     close_uvr5 = gr.Button(
-                        value=process_info(process_name_uvr5, "close"), variant="primary", visible=False
+                        value=process_info(process_name_uvr5, "close"),
+                        variant="primary",
+                        visible=False,
                     )
 
             with gr.Accordion(label="0b-" + i18n("语音切分工具")):
                 with gr.Row():
                     with gr.Column(scale=3):
                         with gr.Row():
-                            slice_inp_path = gr.Textbox(label=i18n("音频自动切分输入路径，可文件可文件夹"), value="")
+                            slice_inp_path = gr.Textbox(
+                                label=i18n("音频自动切分输入路径，可文件可文件夹"), value=""
+                            )
                             slice_opt_root = gr.Textbox(
                                 label=i18n("切分后的子音频的输出根目录"), value="output/slicer_opt"
                             )
                         with gr.Row():
                             threshold = gr.Textbox(
-                                label=i18n("threshold:音量小于这个值视作静音的备选切割点"), value="-34"
+                                label=i18n("threshold:音量小于这个值视作静音的备选切割点"),
+                                value="-34",
                             )
                             min_length = gr.Textbox(
-                                label=i18n("min_length:每段最小多长，如果第一段太短一直和后面段连起来直到超过这个值"),
+                                label=i18n(
+                                    "min_length:每段最小多长，如果第一段太短一直和后面段连起来直到超过这个值"
+                                ),
                                 value="4000",
                             )
-                            min_interval = gr.Textbox(label=i18n("min_interval:最短切割间隔"), value="300")
+                            min_interval = gr.Textbox(
+                                label=i18n("min_interval:最短切割间隔"), value="300"
+                            )
                             hop_size = gr.Textbox(
-                                label=i18n("hop_size:怎么算音量曲线，越小精度越大计算量越高（不是精度越大效果越好）"),
+                                label=i18n(
+                                    "hop_size:怎么算音量曲线，越小精度越大计算量越高（不是精度越大效果越好）"
+                                ),
                                 value="10",
                             )
-                            max_sil_kept = gr.Textbox(label=i18n("max_sil_kept:切完后静音最多留多长"), value="500")
+                            max_sil_kept = gr.Textbox(
+                                label=i18n("max_sil_kept:切完后静音最多留多长"), value="500"
+                            )
                         with gr.Row():
                             _max = gr.Slider(
                                 minimum=0,
@@ -1378,10 +1415,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             )
                             slicer_info = gr.Textbox(label=process_info(process_name_slice, "info"))
                     open_slicer_button = gr.Button(
-                        value=process_info(process_name_slice, "open"), variant="primary", visible=True
+                        value=process_info(process_name_slice, "open"),
+                        variant="primary",
+                        visible=True,
                     )
                     close_slicer_button = gr.Button(
-                        value=process_info(process_name_slice, "close"), variant="primary", visible=False
+                        value=process_info(process_name_slice, "close"),
+                        variant="primary",
+                        visible=False,
                     )
 
             # gr.Markdown(value="0bb-" + i18n("语音降噪工具")+i18n("(不稳定，先别用，可能劣化模型效果！)"))
@@ -1389,14 +1430,20 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                 with gr.Column(scale=3):
                     with gr.Row():
                         denoise_input_dir = gr.Textbox(label=i18n("输入文件夹路径"), value="")
-                        denoise_output_dir = gr.Textbox(label=i18n("输出文件夹路径"), value="output/denoise_opt")
+                        denoise_output_dir = gr.Textbox(
+                            label=i18n("输出文件夹路径"), value="output/denoise_opt"
+                        )
                     with gr.Row():
                         denoise_info = gr.Textbox(label=process_info(process_name_denoise, "info"))
                 open_denoise_button = gr.Button(
-                    value=process_info(process_name_denoise, "open"), variant="primary", visible=True
+                    value=process_info(process_name_denoise, "open"),
+                    variant="primary",
+                    visible=True,
                 )
                 close_denoise_button = gr.Button(
-                    value=process_info(process_name_denoise, "close"), variant="primary", visible=False
+                    value=process_info(process_name_denoise, "close"),
+                    variant="primary",
+                    visible=False,
                 )
 
             with gr.Accordion(label="0c-" + i18n("语音识别工具")):
@@ -1404,10 +1451,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     with gr.Column(scale=3):
                         with gr.Row():
                             asr_inp_dir = gr.Textbox(
-                                label=i18n("输入文件夹路径"), value="D:\\GPT-SoVITS\\raw\\xxx", interactive=True
+                                label=i18n("输入文件夹路径"),
+                                value="D:\\GPT-SoVITS\\raw\\xxx",
+                                interactive=True,
                             )
                             asr_opt_dir = gr.Textbox(
-                                label=i18n("输出文件夹路径"), value="output/asr_opt", interactive=True
+                                label=i18n("输出文件夹路径"),
+                                value="output/asr_opt",
+                                interactive=True,
                             )
                         with gr.Row():
                             asr_model = gr.Dropdown(
@@ -1417,28 +1468,49 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                 value="达摩 ASR (中文经典)",
                             )
                             asr_size = gr.Dropdown(
-                                label=i18n("ASR 模型尺寸"), choices=["large"], interactive=True, value="large"
+                                label=i18n("ASR 模型尺寸"),
+                                choices=["large"],
+                                interactive=True,
+                                value="large",
                             )
                             asr_lang = gr.Dropdown(
-                                label=i18n("ASR 语言设置"), choices=["zh", "yue"], interactive=True, value="zh"
+                                label=i18n("ASR 语言设置"),
+                                choices=["zh", "yue"],
+                                interactive=True,
+                                value="zh",
                             )
                             asr_precision = gr.Dropdown(
-                                label=i18n("数据类型精度"), choices=["float32"], interactive=True, value="float32"
+                                label=i18n("数据类型精度"),
+                                choices=["float32"],
+                                interactive=True,
+                                value="float32",
                             )
                         with gr.Row():
                             asr_info = gr.Textbox(label=process_info(process_name_asr, "info"))
                     open_asr_button = gr.Button(
-                        value=process_info(process_name_asr, "open"), variant="primary", visible=True
+                        value=process_info(process_name_asr, "open"),
+                        variant="primary",
+                        visible=True,
                     )
                     close_asr_button = gr.Button(
-                        value=process_info(process_name_asr, "close"), variant="primary", visible=False
+                        value=process_info(process_name_asr, "close"),
+                        variant="primary",
+                        visible=False,
                     )
 
                 def change_lang_choices(key):  # 根据选择的模型修改可选的语言
-                    return {"__type__": "update", "choices": asr_dict[key]["lang"], "value": asr_dict[key]["lang"][0]}
+                    return {
+                        "__type__": "update",
+                        "choices": asr_dict[key]["lang"],
+                        "value": asr_dict[key]["lang"][0],
+                    }
 
                 def change_size_choices(key):  # 根据选择的模型修改可选的模型尺寸
-                    return {"__type__": "update", "choices": asr_dict[key]["size"], "value": asr_dict[key]["size"][-1]}
+                    return {
+                        "__type__": "update",
+                        "choices": asr_dict[key]["size"],
+                        "value": asr_dict[key]["size"][-1],
+                    }
 
                 def change_precision_choices(key):  # 根据选择的模型修改可选的语言
                     if key == "Faster Whisper (多语种)":
@@ -1450,7 +1522,11 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             precision = "float32"
                     else:
                         precision = "float32"
-                    return {"__type__": "update", "choices": asr_dict[key]["precision"], "value": precision}
+                    return {
+                        "__type__": "update",
+                        "choices": asr_dict[key]["precision"],
+                        "value": precision,
+                    }
 
                 asr_model.change(change_lang_choices, [asr_model], [asr_lang])
                 asr_model.change(change_size_choices, [asr_model], [asr_size])
@@ -1467,10 +1543,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             )
                             label_info = gr.Textbox(label=process_info(process_name_subfix, "info"))
                     open_label = gr.Button(
-                        value=process_info(process_name_subfix, "open"), variant="primary", visible=True
+                        value=process_info(process_name_subfix, "open"),
+                        variant="primary",
+                        visible=True,
                     )
                     close_label = gr.Button(
-                        value=process_info(process_name_subfix, "close"), variant="primary", visible=False
+                        value=process_info(process_name_subfix, "close"),
+                        variant="primary",
+                        visible=False,
                     )
 
                 open_label.click(change_label, [path_list], [label_info, open_label, close_label])
@@ -1522,7 +1602,9 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                         )
                         pretrained_s2D = gr.Textbox(
                             label=i18n("预训练SoVITS-D模型路径"),
-                            value=pretrained_sovits_name[version].replace("s2G", "s2D") if version not in v3v4set else "",
+                            value=pretrained_sovits_name[version].replace("s2G", "s2D")
+                            if version not in v3v4set
+                            else "",
                             visible=version not in v3v4set,
                             interactive=True,
                             lines=1,
@@ -1568,10 +1650,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             )
                         with gr.Row():
                             button1a_open = gr.Button(
-                                value=process_info(process_name_1a, "open"), variant="primary", visible=True
+                                value=process_info(process_name_1a, "open"),
+                                variant="primary",
+                                visible=True,
                             )
                             button1a_close = gr.Button(
-                                value=process_info(process_name_1a, "close"), variant="primary", visible=False
+                                value=process_info(process_name_1a, "close"),
+                                variant="primary",
+                                visible=False,
                             )
                         with gr.Row():
                             info1a = gr.Textbox(label=process_info(process_name_1a, "info"))
@@ -1593,10 +1679,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             )
                         with gr.Row():
                             button1b_open = gr.Button(
-                                value=process_info(process_name_1b, "open"), variant="primary", visible=True
+                                value=process_info(process_name_1b, "open"),
+                                variant="primary",
+                                visible=True,
                             )
                             button1b_close = gr.Button(
-                                value=process_info(process_name_1b, "close"), variant="primary", visible=False
+                                value=process_info(process_name_1b, "close"),
+                                variant="primary",
+                                visible=False,
                             )
                         with gr.Row():
                             info1b = gr.Textbox(label=process_info(process_name_1b, "info"))
@@ -1618,10 +1708,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             )
                         with gr.Row():
                             button1c_open = gr.Button(
-                                value=process_info(process_name_1c, "open"), variant="primary", visible=True
+                                value=process_info(process_name_1c, "open"),
+                                variant="primary",
+                                visible=True,
                             )
                             button1c_close = gr.Button(
-                                value=process_info(process_name_1c, "close"), variant="primary", visible=False
+                                value=process_info(process_name_1c, "close"),
+                                variant="primary",
+                                visible=False,
                             )
                         with gr.Row():
                             info1c = gr.Textbox(label=process_info(process_name_1c, "info"))
@@ -1630,10 +1724,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     with gr.Row():
                         with gr.Row():
                             button1abc_open = gr.Button(
-                                value=process_info(process_name_1abc, "open"), variant="primary", visible=True
+                                value=process_info(process_name_1abc, "open"),
+                                variant="primary",
+                                visible=True,
                             )
                             button1abc_close = gr.Button(
-                                value=process_info(process_name_1abc, "close"), variant="primary", visible=False
+                                value=process_info(process_name_1abc, "close"),
+                                variant="primary",
+                                visible=False,
                             )
                         with gr.Row():
                             info1abc = gr.Textbox(label=process_info(process_name_1abc, "info"))
@@ -1659,15 +1757,26 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     alpha,
                     n_process,
                 ],
-                [slicer_info, open_slicer_button, close_slicer_button, asr_inp_dir, denoise_input_dir, inp_wav_dir],
+                [
+                    slicer_info,
+                    open_slicer_button,
+                    close_slicer_button,
+                    asr_inp_dir,
+                    denoise_input_dir,
+                    inp_wav_dir,
+                ],
             )
-            close_slicer_button.click(close_slice, [], [slicer_info, open_slicer_button, close_slicer_button])
+            close_slicer_button.click(
+                close_slice, [], [slicer_info, open_slicer_button, close_slicer_button]
+            )
             open_denoise_button.click(
                 open_denoise,
                 [denoise_input_dir, denoise_output_dir],
                 [denoise_info, open_denoise_button, close_denoise_button, asr_inp_dir, inp_wav_dir],
             )
-            close_denoise_button.click(close_denoise, [], [denoise_info, open_denoise_button, close_denoise_button])
+            close_denoise_button.click(
+                close_denoise, [], [denoise_info, open_denoise_button, close_denoise_button]
+            )
 
             button1a_open.click(
                 open1a,
@@ -1677,7 +1786,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             button1a_close.click(close1a, [], [info1a, button1a_open, button1a_close])
             button1b_open.click(
                 open1b,
-                [version_checkbox, inp_text, inp_wav_dir, exp_name, gpu_numbers1Ba, cnhubert_base_dir],
+                [
+                    version_checkbox,
+                    inp_text,
+                    inp_wav_dir,
+                    exp_name,
+                    gpu_numbers1Ba,
+                    cnhubert_base_dir,
+                ],
                 [info1b, button1b_open, button1b_close],
             )
             button1b_close.click(close1b, [], [info1b, button1b_open, button1b_close])
@@ -1706,7 +1822,9 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             button1abc_close.click(close1abc, [], [info1abc, button1abc_open, button1abc_close])
 
             with gr.TabItem("1B-" + i18n("微调训练")):
-                with gr.Accordion(label="1Ba-" + i18n("SoVITS 训练: 模型权重文件在 SoVITS_weights/")):
+                with gr.Accordion(
+                    label="1Ba-" + i18n("SoVITS 训练: 模型权重文件在 SoVITS_weights/")
+                ):
                     with gr.Row():
                         with gr.Column():
                             with gr.Row():
@@ -1758,7 +1876,9 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                     show_label=True,
                                 )
                                 if_save_every_weights = gr.Checkbox(
-                                    label=i18n("是否在每次保存时间点将最终小模型保存至weights文件夹"),
+                                    label=i18n(
+                                        "是否在每次保存时间点将最终小模型保存至weights文件夹"
+                                    ),
                                     value=True,
                                     interactive=True,
                                     show_label=True,
@@ -1779,10 +1899,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     with gr.Row():
                         with gr.Row():
                             button1Ba_open = gr.Button(
-                                value=process_info(process_name_sovits, "open"), variant="primary", visible=True
+                                value=process_info(process_name_sovits, "open"),
+                                variant="primary",
+                                visible=True,
                             )
                             button1Ba_close = gr.Button(
-                                value=process_info(process_name_sovits, "close"), variant="primary", visible=False
+                                value=process_info(process_name_sovits, "close"),
+                                variant="primary",
+                                visible=False,
                             )
                         with gr.Row():
                             info1Ba = gr.Textbox(label=process_info(process_name_sovits, "info"))
@@ -1830,7 +1954,9 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                     show_label=True,
                                 )
                                 if_save_every_weights1Bb = gr.Checkbox(
-                                    label=i18n("是否在每次保存时间点将最终小模型保存至weights文件夹"),
+                                    label=i18n(
+                                        "是否在每次保存时间点将最终小模型保存至weights文件夹"
+                                    ),
                                     value=True,
                                     interactive=True,
                                     show_label=True,
@@ -1844,10 +1970,14 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     with gr.Row():
                         with gr.Row():
                             button1Bb_open = gr.Button(
-                                value=process_info(process_name_gpt, "open"), variant="primary", visible=True
+                                value=process_info(process_name_gpt, "open"),
+                                variant="primary",
+                                visible=True,
                             )
                             button1Bb_close = gr.Button(
-                                value=process_info(process_name_gpt, "close"), variant="primary", visible=False
+                                value=process_info(process_name_gpt, "close"),
+                                variant="primary",
+                                visible=False,
                             )
                         with gr.Row():
                             info1Bb = gr.Textbox(label=process_info(process_name_gpt, "info"))
@@ -1882,17 +2012,26 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                                 label=i18n("GPU卡号,只能填1个整数"), value=gpus, interactive=True
                             )
                             refresh_button = gr.Button(i18n("刷新模型路径"), variant="primary")
-                    refresh_button.click(fn=change_choices, inputs=[], outputs=[SoVITS_dropdown, GPT_dropdown])
+                    refresh_button.click(
+                        fn=change_choices, inputs=[], outputs=[SoVITS_dropdown, GPT_dropdown]
+                    )
                 with gr.Row(equal_height=True):
                     with gr.Row():
                         batched_infer_enabled = gr.Checkbox(
-                            label=i18n("启用并行推理版本"), value=False, interactive=True, show_label=True
+                            label=i18n("启用并行推理版本"),
+                            value=False,
+                            interactive=True,
+                            show_label=True,
                         )
                         open_tts = gr.Button(
-                            value=process_info(process_name_tts, "open"), variant="primary", visible=True
+                            value=process_info(process_name_tts, "open"),
+                            variant="primary",
+                            visible=True,
                         )
                         close_tts = gr.Button(
-                            value=process_info(process_name_tts, "close"), variant="primary", visible=False
+                            value=process_info(process_name_tts, "close"),
+                            variant="primary",
+                            visible=False,
                         )
                     with gr.Column():
                         tts_info = gr.Textbox(label=process_info(process_name_tts, "info"), scale=2)

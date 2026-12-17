@@ -1,0 +1,51 @@
+numpy<2.0
+scipy
+tensorboard
+librosa==0.10.2
+numba
+pytorch-lightning>=2.4
+gradio<5
+ffmpeg-python
+onnxruntime; platform_machine == "aarch64" or platform_machine == "arm64"
+onnxruntime-gpu; platform_machine == "x86_64" or platform_machine == "AMD64"
+tqdm
+funasr>=1.3.7
+cn2an
+pypinyin
+pyopenjtalk>=0.4.1
+g2p_en
+torchaudio
+modelscope
+sentencepiece
+transformers>=4.51,<5
+peft<0.18.0
+chardet
+PyYAML
+psutil
+jieba
+split-lang
+fast_langdetect>=0.3.1
+wordsegment
+rotary_embedding_torch
+ToJyutping 
+g2pk2
+ko_pron
+fastapi[standard]>=0.115.2
+x_transformers
+torchmetrics<=1.5
+pydantic<=2.10.6
+ctranslate2>=4.0,<5
+av>=11
+tqdm
+# ---- 本机 CPU 推理实际 import、但清单原本遗漏的包（2026-11-14 重建 venv 时补）----
+# text/tone_sandhi.py 用 jieba_fast（非 jieba）；g2pw/onnx_api.py 用 opencc（源码编译，需 python3.12-dev）
+jieba_fast
+--no-binary=opencc
+opencc
+# torchaudio>=2.11 默认 torchcodec 后端
+torchcodec
+# ws_node.py / ws_gateway_mock.py（tts-ws/1.0 反向 WS 协议）。
+# >=14 必须：12.x legacy API 的 headers kwargs 会被静默转发、协议对象
+# 不支持 async with，均有坑；升级后 gradio-client 的 <13 上限元数据冲突
+# 可忽略（本 venv 不跑 webui）
+websockets>=14
