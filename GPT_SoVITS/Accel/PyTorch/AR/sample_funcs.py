@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from typing import Protocol, TypeVar, cast
+from typing import Protocol, TypeVar
 
 import torch
 import torch.nn.functional as F
@@ -11,8 +11,8 @@ Tensor = torch.Tensor
 
 
 def script(fn: Callable[P, R]) -> Callable[P, R]:
-    scripted = torch.jit.script(fn)
-    return cast(Callable[P, R], scripted)
+    # 以前用 torch.jit.script 编译这些采样函数；torch 2.16 起该接口已从 torch.jit 移除，改为原样返回（eager）。
+    return fn
 
 
 @script

@@ -92,34 +92,35 @@ dev = ["ruff>=0.17"]
 
 cpu = [
   "onnxruntime>=1.23",
-  "torch>=2.11,<2.16",
+  "torch>=2.11",
   "torchcodec>=0.17",
   { include-group = "torch-common" },
 ]
 cu126 = [
   "onnxruntime>=1.23; sys_platform == 'darwin' or (platform_machine != 'x86_64' and platform_machine != 'AMD64')",
   "onnxruntime-gpu>=1.23; sys_platform != 'darwin' and (platform_machine == 'x86_64' or platform_machine == 'AMD64')",
-  "torch>=2.11,<2.16",
+  "torch>=2.11",
   "torchcodec>=0.17",
   { include-group = "torch-common" },
 ]
 cu128 = [
   "onnxruntime>=1.23; sys_platform == 'darwin' or (platform_machine != 'x86_64' and platform_machine != 'AMD64')",
   "onnxruntime-gpu>=1.23; sys_platform != 'darwin' and (platform_machine == 'x86_64' or platform_machine == 'AMD64')",
-  "torch>=2.11,<2.16",
+  "torch>=2.11",
   "torchcodec>=0.11.1,<0.12",
   { include-group = "torch-common" },
 ]
 cu132 = [
   "onnxruntime>=1.23; sys_platform == 'darwin' or (platform_machine != 'x86_64' and platform_machine != 'AMD64')",
   "onnxruntime-gpu>=1.23; sys_platform != 'darwin' and (platform_machine == 'x86_64' or platform_machine == 'AMD64')",
-  "torch>=2.11,<2.16",
+  "torch>=2.11",
   "torchcodec>=0.17",
   { include-group = "torch-common" },
 ]
 # 各设备分组共用的 torch 生态包（元数据里声明依赖 torch 的都放这里，避免不带分组时
 # 从默认源拉 CUDA 版 torch）；torch / torchcodec / onnxruntime 按分组选择。
-# torch<2.16：2.16 移除了 torch.jit.script，而 AR 模型与导出脚本仍在用 TorchScript。
+# torch 不设上限：运行时代码已不依赖 TorchScript（2.16 起 torch.jit 移除了 script / trace / save / load），
+# 2.16 已在 CPU 分组验证通过；实际版本由 uv.lock 钉住，升级用 uv lock --upgrade-package torch。
 torch-common = [
   "accelerate>=1.10",
   "funasr>=1.3.7",

@@ -70,7 +70,8 @@ def scaled_dot_product_attention(
     return attn_weight @ value
 
 
-@torch.jit.script
+# T2SMLP / T2SBlock / T2STransformer 原先用 @torch.jit.script 编译；torch 2.16 起该接口已从 torch.jit 移除。
+# 纯 eager 与 TorchScript 的输出逐位一致，CPU 上耗时相同。
 class T2SMLP:
     def __init__(self, w1, b1, w2, b2):
         self.w1 = w1
@@ -84,7 +85,6 @@ class T2SMLP:
         return x
 
 
-@torch.jit.script
 class T2SBlock:
     def __init__(
         self,
@@ -118,7 +118,6 @@ class T2SBlock:
 
         self.false = torch.tensor(False, dtype=torch.bool)
 
-    @torch.jit.ignore
     def to_mask(
         self,
         x: torch.Tensor,
@@ -220,7 +219,6 @@ class T2SBlock:
         return x, k_cache, v_cache
 
 
-@torch.jit.script
 class T2STransformer:
     def __init__(self, num_blocks: int, blocks: List[T2SBlock]):
         self.num_blocks: int = num_blocks

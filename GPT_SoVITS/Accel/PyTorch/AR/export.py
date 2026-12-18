@@ -324,6 +324,13 @@ class T2SDecoderONNX(T2SDecoderABC):
 
 
 def torchscript_export(model: T2SDecoderONNX, stage="embed"):
+    # TorchScript export needs torch.jit.script, which torch 2.16 removed from the torch.jit namespace.
+    if not hasattr(torch.jit, "script"):
+        raise RuntimeError(
+            f"torchscript_export requires torch.jit.script, removed in torch {torch.__version__} (since 2.16); "
+            "use dynamo_export (--dynamo) instead"
+        )
+
     if stage == "embed":
         x = torch.randint(1, 600, (model.max_batch_size, 50))
         x_len = torch.randint(30, 50, (model.max_batch_size,))

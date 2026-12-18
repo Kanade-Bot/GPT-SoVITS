@@ -5,9 +5,18 @@ import os
 from io import BytesIO
 from typing import Optional
 
+import torch
+
+# TorchScript 导出依赖 torch.jit.script / trace / save；torch 2.16 起这些接口已从 torch.jit 移除。
+if not hasattr(torch.jit, "script"):
+    raise SystemExit(
+        f"本脚本依赖 TorchScript（torch.jit.script / trace / save），"
+        f"但 torch {torch.__version__} 已移除这些接口（自 2.16 起）。"
+        "请在 torch < 2.16 的环境运行，或改用 torch.export / torch.onnx.export(dynamo=True)。"
+    )
+
 import kaldi as Kaldi
 import soundfile
-import torch
 import torchaudio
 from AR.models.t2s_lightning_module import Text2SemanticLightningModule
 from feature_extractor import cnhubert

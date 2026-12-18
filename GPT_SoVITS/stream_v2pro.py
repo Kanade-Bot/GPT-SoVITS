@@ -1,10 +1,19 @@
 # 这是一个实验性质的实现，旨在探索 stream infer 的可能性。(xiao hai xie zhe wan de)
 from typing import List
 
+import torch
+
+# TorchScript 导出依赖 torch.jit.script / trace / save；torch 2.16 起这些接口已从 torch.jit 移除。
+if not hasattr(torch.jit, "script"):
+    raise SystemExit(
+        f"本脚本依赖 TorchScript（torch.jit.script / trace / save），"
+        f"但 torch {torch.__version__} 已移除这些接口（自 2.16 起）。"
+        "请在 torch < 2.16 的环境运行，或改用 torch.export / torch.onnx.export(dynamo=True)。"
+    )
+
 import export_torch_script
 import matplotlib.pyplot as plt
 import soundfile
-import torch
 from export_torch_script import (
     ExportERes2NetV2,
     SSLModel,

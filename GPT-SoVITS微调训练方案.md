@@ -30,7 +30,7 @@
 |---|---|
 | Python | 3.11–3.14，推荐 3.12（uv 可自动下载；仓库不再固定 `.python-version`，要指定版本用 `uv sync --python 3.12 …`；3.13/3.14 在 Linux/macOS 需先装 mecab-ko，韩文前端依赖才会源码编译） |
 | uv | ≥ 0.13（全部依赖版本锁在 `uv.lock`） |
-| PyTorch | 随设备分组锁定：cu132 = 2.15（需支持 CUDA 13.2 的驱动）/ cu126 = 2.14（CUDA 12.x 旧驱动）/ cu128 = 2.11 |
+| PyTorch | 随设备分组锁定（不设版本上限）：cu132 = 2.15（需支持 CUDA 13.2 的驱动）/ cu126 = 2.14（CUDA 12.x 旧驱动）/ cu128 = 2.11 |
 | GPT-SoVITS | 本仓库源码，装在**全英文路径**下 |
 | FFmpeg | 音频转码用（整合包自带；数据提取脚本也依赖 ffmpeg/ffprobe） |
 
