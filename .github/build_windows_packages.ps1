@@ -122,11 +122,11 @@ Write-Host "[INFO] Installing uv..."
 switch ($cuda) {
     "cu126" {
         $uvGroup = "cu126"
-        $pytorchIndex = "https://download.pytorch.org/whl/cu126"
+        $pytorchFindLinks = "https://mirrors.aliyun.com/pytorch-wheels/cu126/"
     }
     "cu128" {
         $uvGroup = "cu128"
-        $pytorchIndex = "https://download.pytorch.org/whl/cu128"
+        $pytorchFindLinks = "https://mirrors.aliyun.com/pytorch-wheels/cu128/"
     }
     default {
         Write-Error "Unsupported CUDA version: $cuda"
@@ -142,8 +142,9 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 # uv export does not emit index URLs, so PyTorch's local (+cu126 ...) wheels
-# must be pointed at their index explicitly.
-& ".\runtime\python.exe" -m pip install -r "$reqFile" --extra-index-url $pytorchIndex --no-warn-script-location
+# must be pointed at their source explicitly. The Aliyun pytorch-wheels mirror is a
+# plain directory listing (not a PEP 503 index), hence --find-links.
+& ".\runtime\python.exe" -m pip install -r "$reqFile" --find-links $pytorchFindLinks --no-warn-script-location
 Remove-Item "$reqFile" -Force
 
 Write-Host "[INFO] Downloading NLTK and pyopenjtalk dictionary..."

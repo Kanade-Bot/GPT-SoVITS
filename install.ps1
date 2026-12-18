@@ -206,10 +206,11 @@ if ($DownloadUVR5) {
     }
 }
 
-# uv.lock only covers Python 3.11-3.12 (python-mecab-ko has no wheels for newer versions).
+# uv.lock covers Python 3.11-3.14. On 3.13+ python-mecab-ko is built from source, so Linux/macOS need
+# mecab-ko (mecab-config) installed first; Windows does not install that package.
 $pyVersion = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
-if ($pyVersion -ne "3.11" -and $pyVersion -ne "3.12") {
-    Write-Host "Python 3.11 or 3.12 is required, but the active conda env has $pyVersion. Recreate it with: conda create -n GPTSoVits python=3.12" -ForegroundColor Red
+if ($pyVersion -notin @("3.11", "3.12", "3.13", "3.14")) {
+    Write-Host "Python 3.11 to 3.14 is required, but the active conda env has $pyVersion. Recreate it with: conda create -n GPTSoVits python=3.12" -ForegroundColor Red
     exit 1
 }
 
@@ -220,9 +221,9 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Invoke-Pip uv
 }
 switch ($Device) {
-    "CU128" { $uvGroup = "cu128"; $pytorchIndex = "https://download.pytorch.org/whl/cu128" }
-    "CU126" { $uvGroup = "cu126"; $pytorchIndex = "https://download.pytorch.org/whl/cu126" }
-    "CPU" { $uvGroup = "cpu"; $pytorchIndex = "https://download.pytorch.org/whl/cpu" }
+    "CU128" { $uvGroup = "cu128"; $pytorchFindLinks = "https://mirrors.aliyun.com/pytorch-wheels/cu128/" }
+    "CU126" { $uvGroup = "cu126"; $pytorchFindLinks = "https://mirrors.aliyun.com/pytorch-wheels/cu126/" }
+    "CPU" { $uvGroup = "cpu"; $pytorchFindLinks = "https://mirrors.aliyun.com/pytorch-wheels/cpu/" }
 }
 Write-Info "Installing Python Dependencies From uv.lock (group: $uvGroup)..."
 $reqFile = Join-Path $PSScriptRoot "requirements.lock.txt"
@@ -232,8 +233,9 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 # uv export does not emit index URLs, so PyTorch's local (+cpu / +cu126 ...) wheels
-# must be pointed at their index explicitly.
-Invoke-Pip -r $reqFile --extra-index-url $pytorchIndex
+# must be pointed at their source explicitly. The Aliyun pytorch-wheels mirror is a
+# plain directory listing (not a PEP 503 index), hence --find-links.
+Invoke-Pip -r $reqFile --find-links $pytorchFindLinks
 Remove-Item $reqFile -Force
 Write-Success "Python Dependencies Installed"
 

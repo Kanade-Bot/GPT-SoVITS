@@ -59,11 +59,16 @@ source "$HOME/.bashrc"
 
 "$HOME/conda/bin/conda" install gcc=11 gxx ffmpeg cmake make unzip $SYSROOT_PKG "libstdcxx-ng>=11" -y
 
+# PyTorch wheels come from the Aliyun pytorch-wheels mirror. It is a plain directory listing (not a
+# PEP 503 index), so it is passed with --find-links, and the versions are pinned to the cu128 / cu126
+# groups in uv.lock (the same ones the official per-device indexes resolved to); keep them in sync.
 if [ "$CUDA_VERSION" = "12.8" ]; then
-    "$HOME/conda/bin/pip" install torch torchcodec --no-cache-dir --index-url https://download.pytorch.org/whl/cu128
+    "$HOME/conda/bin/pip" install --no-cache-dir --find-links https://mirrors.aliyun.com/pytorch-wheels/cu128/ \
+        "torch==2.11.0+cu128" "torchcodec==0.11.1+cu128"
     "$HOME/conda/bin/conda" install cuda-nvcc=12.8 -y
 elif [ "$CUDA_VERSION" = "12.6" ]; then
-    "$HOME/conda/bin/pip" install torch torchcodec --no-cache-dir --index-url https://download.pytorch.org/whl/cu126
+    "$HOME/conda/bin/pip" install --no-cache-dir --find-links https://mirrors.aliyun.com/pytorch-wheels/cu126/ \
+        "torch==2.14.1+cu126" "torchcodec==0.17.0+cu126"
     "$HOME/conda/bin/conda" install cuda-nvcc=12.6 -y
 fi
 

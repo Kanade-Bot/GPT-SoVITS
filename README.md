@@ -9,7 +9,7 @@ A Powerful Few-shot Voice Conversion and Text-to-Speech WebUI.<br><br>
 
 <!-- img src="https://counter.seku.su/cmoe?name=gptsovits&theme=r34" /><br> -->
 
-[![Python](https://img.shields.io/badge/python-3.10--3.12-blue?style=for-the-badge&logo=python)](https://www.python.org)
+[![Python](https://img.shields.io/badge/python-3.11--3.14-blue?style=for-the-badge&logo=python)](https://www.python.org)
 [![GitHub release](https://img.shields.io/github/v/release/RVC-Boss/gpt-sovits?style=for-the-badge&logo=github)](https://github.com/RVC-Boss/gpt-sovits/releases)
 
 [![Train In Colab](https://img.shields.io/badge/Colab-Training-F9AB00?style=for-the-badge&logo=googlecolab)](https://colab.research.google.com/github/RVC-Boss/GPT-SoVITS/blob/main/Colab-WebUI.ipynb)
@@ -59,7 +59,16 @@ https://github.com/RVC-Boss/GPT-SoVITS/assets/129054828/05bee1fa-bdd8-4d85-9350-
 
 For users in China, you can [click here](https://www.codewithgpu.com/i/RVC-Boss/GPT-SoVITS/GPT-SoVITS-Official) to use AutoDL Cloud Docker to experience the full functionality online.
 
+Python **3.11–3.14** is supported; **3.12** is recommended, because every dependency ships prebuilt wheels for it.
+On 3.13 / 3.14 the Korean front-end dependency `python-mecab-ko` has no wheels and is compiled during installation,
+so Linux / macOS need [mecab-ko](https://bitbucket.org/eunjeon/mecab-ko) (it provides `mecab-config`) and a C++
+toolchain installed first. On Windows, Korean works out of the box with Python 3.11 / 3.12 and needs a manual build on
+3.13 / 3.14 (see the note under [Install Manually](#install-manually)).
+
 ### Tested Environments
+
+The table below is inherited from upstream. This fork requires Python 3.11–3.14 and installs the PyTorch build
+pinned in `uv.lock` for the selected device group (see [Install Manually](#install-manually)).
 
 | Python Version | PyTorch Version  | Device        |
 | -------------- | ---------------- | ------------- |
@@ -114,7 +123,15 @@ bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--downloa
 ```bash
 # Dependencies are declared in pyproject.toml and pinned in uv.lock.
 # Install uv first: https://docs.astral.sh/uv/getting-started/installation/
-# Then sync exactly ONE device group into .venv/ (Python 3.11 or 3.12, 3.12 recommended):
+# Python 3.11-3.14 (3.12 recommended). uv picks a suitable Python by itself; pass e.g. "--python 3.12" to choose one.
+# Python 3.13 / 3.14 on Linux / macOS: python-mecab-ko is built from source, so install mecab-ko first, e.g.
+#   sudo apt install build-essential
+#   curl -sSL -o mecab-ko.tar.gz https://bitbucket.org/eunjeon/mecab-ko/downloads/mecab-0.996-ko-0.9.2.tar.gz
+#   mkdir mecab-ko && tar xzf mecab-ko.tar.gz -C mecab-ko --strip-components=1 && cd mecab-ko
+#   ./configure --enable-utf8-only && make -j"$(nproc)" && sudo make install && sudo ldconfig
+#   (if bitbucket.org is unreachable: https://github.com/jonghwanhyeon/mecab-ko/archive/refs/tags/0.996-ko-0.9.2.tar.gz)
+#   macOS: brew install mecab-ko
+# Then sync exactly ONE device group into .venv/:
 uv sync --group cpu     # CPU only (Linux / macOS / Windows)
 uv sync --group cu132   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
 uv sync --group cu126   # NVIDIA GPU, drivers that only support CUDA 12.x
@@ -123,6 +140,28 @@ uv sync --group cu128   # NVIDIA GPU, legacy option (PyTorch 2.11)
 .venv/bin/python webui.py        # Linux / macOS
 .venv/Scripts/python webui.py    # Windows
 ```
+
+##### Korean on Windows with Python 3.13 / 3.14
+
+`python-mecab-ko` has no Windows wheels for Python 3.13+, so it is not installed there: Korean synthesis raises an `ImportError`,
+other languages are unaffected. To enable Korean, build it from source once (run from the repository root; the Visual Studio C++
+build tools are needed, the same as for `pyopenjtalk` and `jieba-fast`):
+
+```pwsh
+# 1) mecab-ko for Windows: mecab.h, libmecab.lib and libmecab.dll must live in C:\mecab (hard-coded in python-mecab-ko's setup.py).
+#    This is the prebuilt archive the official wheels are built against (an arm64 variant is in the same release).
+New-Item -ItemType Directory -Force C:\mecab | Out-Null
+curl.exe -sSL -o libmecab.zip https://github.com/jonghwanhyeon/mecab-ko/releases/download/0.996-ko-0.9.2/libmecab-0.996-ko-0.9.2-windows-x64.zip
+Expand-Archive -Force libmecab.zip C:\mecab
+# 2) Build python-mecab-ko into .venv, then put libmecab.dll next to the compiled extension (a self-built one does not bundle it).
+uv pip install --no-binary python-mecab-ko "python-mecab-ko==1.3.7"
+Copy-Item C:\mecab\libmecab.dll .venv\Lib\site-packages\
+# 3) Check
+.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'GPT_SoVITS'); from text import korean; print('OK', len(korean.korean_to_ipa('안녕하세요, 반갑습니다.')))"
+```
+
+A plain `uv sync` removes the package again, because `uv.lock` does not include it on Windows with Python 3.13+;
+use `uv sync --inexact` afterwards.
 
 #### Install FFmpeg
 

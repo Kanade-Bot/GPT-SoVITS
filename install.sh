@@ -76,12 +76,13 @@ if ! command -v conda &>/dev/null; then
     exit 1
 fi
 
-# uv.lock only covers Python 3.11-3.12 (python-mecab-ko has no wheels for newer versions).
+# uv.lock covers Python 3.11-3.14. On 3.13+ python-mecab-ko is built from source, so Linux/macOS need
+# mecab-ko (mecab-config) installed first; Windows does not install that package.
 PY_VERSION="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
 case "$PY_VERSION" in
-3.11 | 3.12) ;;
+3.11 | 3.12 | 3.13 | 3.14) ;;
 *)
-    echo -e "${ERROR}Python 3.11 or 3.12 is required, but the active conda env has ${PY_VERSION}."
+    echo -e "${ERROR}Python 3.11 to 3.14 is required, but the active conda env has ${PY_VERSION}."
     echo -e "${ERROR}Recreate it with: conda create -n GPTSoVits python=3.12"
     exit 1
     ;;
@@ -340,9 +341,9 @@ else
 fi
 
 case "$UV_GROUP" in
-cu128) PYTORCH_INDEX="https://download.pytorch.org/whl/cu128" ;;
-cu126) PYTORCH_INDEX="https://download.pytorch.org/whl/cu126" ;;
-*) PYTORCH_INDEX="https://download.pytorch.org/whl/cpu" ;;
+cu128) PYTORCH_FIND_LINKS="https://mirrors.aliyun.com/pytorch-wheels/cu128/" ;;
+cu126) PYTORCH_FIND_LINKS="https://mirrors.aliyun.com/pytorch-wheels/cu126/" ;;
+*) PYTORCH_FIND_LINKS="https://mirrors.aliyun.com/pytorch-wheels/cpu/" ;;
 esac
 
 echo -e "${INFO}Installing Python Dependencies From uv.lock (group: ${UV_GROUP})..."
@@ -359,8 +360,9 @@ REQ_FILE="$(mktemp "${TMPDIR:-/tmp}/gpt-sovits-requirements.XXXXXX")"
 run_uv_export "$UV_GROUP" "$REQ_FILE"
 
 # uv export does not emit index URLs, so PyTorch's local (+cpu / +cu126 ...) wheels
-# must be pointed at their index explicitly.
-run_pip_quiet -r "$REQ_FILE" --extra-index-url "$PYTORCH_INDEX"
+# must be pointed at their source explicitly. The Aliyun pytorch-wheels mirror is a
+# plain directory listing (not a PEP 503 index), hence --find-links.
+run_pip_quiet -r "$REQ_FILE" --find-links "$PYTORCH_FIND_LINKS"
 rm -f "$REQ_FILE"
 
 echo -e "${SUCCESS}Python Dependencies Installed"

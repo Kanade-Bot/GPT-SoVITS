@@ -10,9 +10,19 @@ from jamo import h2j, j2hcj
 
 # 防止win下无法读取模型
 if os.name == "nt":
+    # g2pk2 在 Windows 上只认 eunjeon（PyPI 上仅有 cp36 的 wheel）。这里优先改用 python-mecab-ko：与
+    # Linux / macOS 相同的绑定，Windows 上有预编译 wheel（目前只到 cp312，见 pyproject 里的依赖条件）；
+    # 没装时才退回 eunjeon。
 
     class win_G2p(G2p):
         def check_mecab(self):
+            if importlib.util.find_spec("mecab") is not None:
+                return
+            if importlib.util.find_spec("eunjeon") is None:
+                raise ImportError(
+                    "Korean G2P on Windows needs python-mecab-ko (prebuilt wheels only for Python 3.11-3.12) or "
+                    "eunjeon; recreate the environment with `uv sync --python 3.12 --group <device group>`."
+                )
             super().check_mecab()
             spam_spec = importlib.util.find_spec("eunjeon")
             non_found = spam_spec is None
@@ -53,6 +63,13 @@ if os.name == "nt":
                             super().__init__(dicpath=dicpath)
 
                     sys.modules["eunjeon"].Mecab = Mecab
+
+        def get_mecab(self):
+            if importlib.util.find_spec("mecab") is not None:
+                import mecab
+
+                return mecab.MeCab()
+            return super().get_mecab()
 
     G2p = win_G2p
 
