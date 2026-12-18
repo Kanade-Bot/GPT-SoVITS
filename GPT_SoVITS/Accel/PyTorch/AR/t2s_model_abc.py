@@ -10,7 +10,7 @@ import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable, MutableSequence
 from contextlib import nullcontext
-from typing import TYPE_CHECKING, Any, Literal, Optional
+from typing import TYPE_CHECKING, Any, Literal
 
 import torch
 import torch.nn.functional as F
@@ -486,7 +486,7 @@ class T2SDecoderABC(nn.Module, ABC):
         x: Tensor,
         x_dec: Tensor,
         kv_caches: MutableSequence[KVCache],
-        pool: Optional[torch.cuda._POOL_HANDLE] = None,
+        pool: torch.cuda._POOL_HANDLE | None = None,
         *args,
         **kwds,
     ):
@@ -535,7 +535,7 @@ class T2SDecoderABC(nn.Module, ABC):
             kwds["attn_mask"] = mask
         return args, kwds
 
-    def quantize(self, mode: Optional[Literal["Int8", "FP8", "FP8_E4M3FN"]] = None) -> None:
+    def quantize(self, mode: Literal["Int8", "FP8", "FP8_E4M3FN"] | None = None) -> None:
         if mode is None:
             return
         if mode not in {"Int8", "FP8", "FP8_E4M3FN"}:

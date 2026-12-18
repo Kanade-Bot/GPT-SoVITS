@@ -4,7 +4,7 @@ import os
 import time
 from collections import deque
 from collections.abc import MutableSequence
-from typing import Optional, TypeVar
+from typing import TypeVar
 
 import mlx.core as mx
 import torch
@@ -64,7 +64,7 @@ class ModelRunner:
         self.dtype = dtype
 
         self.waiting_bind: deque[T2SSession] = waiting_bind
-        self.slot_sessions: list[Optional[T2SSession]] = [None] * decoder.max_batch_size
+        self.slot_sessions: list[T2SSession | None] = [None] * decoder.max_batch_size
         self.session_slots: dict[int, list[int]] = {}
         self.bound_sessions: list[T2SSession] = []
         self.sampler = sample_naive()
@@ -137,7 +137,7 @@ class ModelRunner:
             else:
                 break
 
-    def _assign_slots(self, bsz: int) -> Optional[list[int]]:
+    def _assign_slots(self, bsz: int) -> list[int] | None:
         indices = [i for i, s in enumerate(self.slot_sessions) if s is None]
         if len(indices) < bsz:
             return None

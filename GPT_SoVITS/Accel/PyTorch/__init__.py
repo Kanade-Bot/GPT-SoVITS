@@ -1,6 +1,5 @@
 import importlib.util
 import os
-from typing import Optional
 
 import torch
 
@@ -51,7 +50,7 @@ if torch.cuda.is_available() and torch.version.cuda is not None:
         if sm_version >= 9.0:
             BLACKWELL = True
 
-quantization_methods_torch: list[Optional[str]] = [None]
+quantization_methods_torch: list[str | None] = [None]
 if importlib.util.find_spec("torchao") is not None:
     quantization_methods_torch.append("Int8")
     if BLACKWELL:

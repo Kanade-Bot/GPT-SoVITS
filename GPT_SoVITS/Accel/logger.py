@@ -2,7 +2,6 @@ import sys
 import time
 from collections import defaultdict
 from contextlib import nullcontext
-from typing import Optional
 
 from loguru import logger
 from rich.console import Console, JustifyMethod
@@ -81,8 +80,8 @@ class SpeedColumnToken(TextColumn):
         style: StyleType = "none",
         justify: JustifyMethod = "left",
         markup: bool = True,
-        highlighter: Optional[Highlighter] = None,
-        table_column: Optional[Column] = None,
+        highlighter: Highlighter | None = None,
+        table_column: Column | None = None,
         show_speed: bool = True,
     ) -> None:
         self.text_format_no_percentage = text_format_no_percentage
@@ -97,7 +96,7 @@ class SpeedColumnToken(TextColumn):
         )
 
     @classmethod
-    def render_speed(cls, speed: Optional[float]) -> Text:
+    def render_speed(cls, speed: float | None) -> Text:
         """Render the speed in iterations per second.
 
         Args:
@@ -145,8 +144,8 @@ class SpeedColumnIteration(TextColumn):
         style: StyleType = "none",
         justify: JustifyMethod = "left",
         markup: bool = True,
-        highlighter: Optional[Highlighter] = None,
-        table_column: Optional[Column] = None,
+        highlighter: Highlighter | None = None,
+        table_column: Column | None = None,
         show_speed: bool = True,
     ) -> None:
         self.text_format_no_percentage = text_format_no_percentage
@@ -161,7 +160,7 @@ class SpeedColumnIteration(TextColumn):
         )
 
     @classmethod
-    def render_speed(cls, speed: Optional[float]) -> Text:
+    def render_speed(cls, speed: float | None) -> Text:
         """Render the speed in iterations per second.
 
         Args:

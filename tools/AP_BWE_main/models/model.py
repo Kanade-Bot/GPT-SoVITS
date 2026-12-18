@@ -15,8 +15,6 @@ def init_weights(m, mean=0.0, std=0.01):
         m.weight.data.normal_(mean, std)
 
 
-from typing import List, Tuple
-
 import numpy as np
 
 LRELU_SLOPE = 0.1
@@ -216,8 +214,8 @@ class MultiPeriodDiscriminator(torch.nn.Module):
 class MultiResolutionAmplitudeDiscriminator(nn.Module):
     def __init__(
         self,
-        resolutions: Tuple[Tuple[int, int, int]] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
-        num_embeddings: int = None,
+        resolutions: tuple[tuple[int, int, int]] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
+        num_embeddings: int | None = None,
     ):
         super().__init__()
         self.discriminators = nn.ModuleList(
@@ -226,7 +224,7 @@ class MultiResolutionAmplitudeDiscriminator(nn.Module):
 
     def forward(
         self, y: torch.Tensor, y_hat: torch.Tensor, bandwidth_id: torch.Tensor = None
-    ) -> Tuple[List[torch.Tensor], List[torch.Tensor], List[List[torch.Tensor]], List[List[torch.Tensor]]]:
+    ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[list[torch.Tensor]], list[list[torch.Tensor]]]:
         y_d_rs = []
         y_d_gs = []
         fmap_rs = []
@@ -246,10 +244,10 @@ class MultiResolutionAmplitudeDiscriminator(nn.Module):
 class DiscriminatorAR(nn.Module):
     def __init__(
         self,
-        resolution: Tuple[int, int, int],
+        resolution: tuple[int, int, int],
         channels: int = 64,
         in_channels: int = 1,
-        num_embeddings: int = None,
+        num_embeddings: int | None = None,
     ):
         super().__init__()
         self.resolution = resolution
@@ -270,7 +268,7 @@ class DiscriminatorAR(nn.Module):
 
     def forward(
         self, x: torch.Tensor, cond_embedding_id: torch.Tensor = None
-    ) -> Tuple[torch.Tensor, List[torch.Tensor]]:
+    ) -> tuple[torch.Tensor, list[torch.Tensor]]:
         fmap = []
         x = x.squeeze(1)
 
@@ -310,8 +308,8 @@ class DiscriminatorAR(nn.Module):
 class MultiResolutionPhaseDiscriminator(nn.Module):
     def __init__(
         self,
-        resolutions: Tuple[Tuple[int, int, int]] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
-        num_embeddings: int = None,
+        resolutions: tuple[tuple[int, int, int]] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
+        num_embeddings: int | None = None,
     ):
         super().__init__()
         self.discriminators = nn.ModuleList(
@@ -320,7 +318,7 @@ class MultiResolutionPhaseDiscriminator(nn.Module):
 
     def forward(
         self, y: torch.Tensor, y_hat: torch.Tensor, bandwidth_id: torch.Tensor = None
-    ) -> Tuple[List[torch.Tensor], List[torch.Tensor], List[List[torch.Tensor]], List[List[torch.Tensor]]]:
+    ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[list[torch.Tensor]], list[list[torch.Tensor]]]:
         y_d_rs = []
         y_d_gs = []
         fmap_rs = []
@@ -340,10 +338,10 @@ class MultiResolutionPhaseDiscriminator(nn.Module):
 class DiscriminatorPR(nn.Module):
     def __init__(
         self,
-        resolution: Tuple[int, int, int],
+        resolution: tuple[int, int, int],
         channels: int = 64,
         in_channels: int = 1,
-        num_embeddings: int = None,
+        num_embeddings: int | None = None,
     ):
         super().__init__()
         self.resolution = resolution
@@ -364,7 +362,7 @@ class DiscriminatorPR(nn.Module):
 
     def forward(
         self, x: torch.Tensor, cond_embedding_id: torch.Tensor = None
-    ) -> Tuple[torch.Tensor, List[torch.Tensor]]:
+    ) -> tuple[torch.Tensor, list[torch.Tensor]]:
         fmap = []
         x = x.squeeze(1)
 

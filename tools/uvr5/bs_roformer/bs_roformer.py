@@ -1,6 +1,6 @@
 import itertools
+from collections.abc import Callable
 from functools import partial
-from typing import Callable, Optional, Tuple
 
 import torch
 import torch.nn.functional as F
@@ -192,7 +192,7 @@ class Transformer(Module):
 
 class BandSplit(Module):
     # @beartype
-    def __init__(self, dim, dim_inputs: Tuple[int, ...]):
+    def __init__(self, dim, dim_inputs: tuple[int, ...]):
         super().__init__()
         self.dim_inputs = dim_inputs
         self.to_features = ModuleList([])
@@ -234,7 +234,7 @@ def MLP(dim_in, dim_out, dim_hidden=None, depth=1, activation=nn.Tanh):
 
 class MaskEstimator(Module):
     # @beartype
-    def __init__(self, dim, dim_inputs: Tuple[int, ...], depth, mlp_expansion_factor=4):
+    def __init__(self, dim, dim_inputs: tuple[int, ...], depth, mlp_expansion_factor=4):
         super().__init__()
         self.dim_inputs = dim_inputs
         self.to_freqs = ModuleList([])
@@ -337,7 +337,7 @@ class BSRoformer(Module):
         time_transformer_depth=2,
         freq_transformer_depth=2,
         linear_transformer_depth=0,
-        freqs_per_bands: Tuple[int, ...] = DEFAULT_FREQS_PER_BANDS,
+        freqs_per_bands: tuple[int, ...] = DEFAULT_FREQS_PER_BANDS,
         # in the paper, they divide into ~60 bands, test with 1 for starters
         dim_head=64,
         heads=8,
@@ -350,10 +350,10 @@ class BSRoformer(Module):
         # 10ms at 44100Hz, from sections 4.1, 4.4 in the paper - @faroit recommends // 2 or // 4 for better reconstruction
         stft_win_length=2048,
         stft_normalized=False,
-        stft_window_fn: Optional[Callable] = None,
+        stft_window_fn: Callable | None = None,
         mask_estimator_depth=2,
         multi_stft_resolution_loss_weight=1.0,
-        multi_stft_resolutions_window_sizes: Tuple[int, ...] = (4096, 2048, 1024, 512, 256),
+        multi_stft_resolutions_window_sizes: tuple[int, ...] = (4096, 2048, 1024, 512, 256),
         multi_stft_hop_size=147,
         multi_stft_normalized=False,
         multi_stft_window_fn: Callable = torch.hann_window,
@@ -491,7 +491,7 @@ class BSRoformer(Module):
         # Since it's tedious to define whether we're on correct MacOS version - simple try-catch is used
         try:
             stft_repr = torch.stft(raw_audio, **self.stft_kwargs, window=stft_window, return_complex=True)
-        except:
+        except Exception:
             stft_repr = torch.stft(
                 raw_audio.cpu() if x_is_mps else raw_audio,
                 **self.stft_kwargs,
@@ -590,7 +590,7 @@ class BSRoformer(Module):
                 return_complex=False,
                 length=raw_audio.shape[-1],
             )
-        except:
+        except Exception:
             recon_audio = torch.istft(
                 stft_repr.cpu() if x_is_mps else stft_repr,
                 **self.stft_kwargs,

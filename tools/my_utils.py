@@ -46,7 +46,7 @@ def clean_path(path_str: str):
     )  # path_str.strip(" ").strip('\'').strip("\n").strip('"').strip(" ").strip("\u202a")
 
 
-def check_for_existance(file_list: list = None, is_train=False, is_dataset_processing=False):
+def check_for_existance(file_list: list | None = None, is_train=False, is_dataset_processing=False):
     files_status = []
     if is_train == True and file_list:
         file_list.append(os.path.join(file_list[0], "2-name2text.txt"))
@@ -92,17 +92,16 @@ def check_details(path_list=None, is_train=False, is_dataset_processing=False):
         if not list_path.endswith(".list"):
             gr.Warning(i18n("请填入正确的List路径"))
             return
-        if audio_path:
-            if not os.path.isdir(audio_path):
-                gr.Warning(i18n("请填入正确的音频文件夹路径"))
-                return
+        if audio_path and not os.path.isdir(audio_path):
+            gr.Warning(i18n("请填入正确的音频文件夹路径"))
+            return
         with open(list_path, encoding="utf8") as f:
             line = f.readline().strip("\n").split("\n")
         wav_name, _, __, ___ = line[0].split("|")
         wav_name = clean_path(wav_name)
         if audio_path != "" and audio_path != None:
             wav_name = os.path.basename(wav_name)
-            wav_path = "%s/%s" % (audio_path, wav_name)
+            wav_path = f"{audio_path}/{wav_name}"
         else:
             wav_path = wav_name
         if os.path.exists(wav_path):

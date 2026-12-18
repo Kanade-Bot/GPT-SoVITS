@@ -59,13 +59,14 @@ try:
     USERDIC_HASH_PATH = os.path.join(current_file_path, "ja_userdic", "userdict.md5")
     # 如果没有用户词典，就生成一个；如果有，就检查md5，如果不一样，就重新生成
     if os.path.exists(USERDIC_CSV_PATH):
-        if (
-            not os.path.exists(USERDIC_BIN_PATH)
-            or get_hash(USERDIC_CSV_PATH) != open(USERDIC_HASH_PATH, encoding="utf-8").read()
-        ):
+        need_rebuild = not os.path.exists(USERDIC_BIN_PATH)
+        if not need_rebuild:
+            with open(USERDIC_HASH_PATH, encoding="utf-8") as f:
+                need_rebuild = get_hash(USERDIC_CSV_PATH) != f.read()
+        if need_rebuild:
             pyopenjtalk.mecab_dict_index(USERDIC_CSV_PATH, USERDIC_BIN_PATH)
-            with open(USERDIC_HASH_PATH, "w", encoding="utf-8") as f:
-                f.write(get_hash(USERDIC_CSV_PATH))
+        with open(USERDIC_HASH_PATH, "w", encoding="utf-8") as f:
+            f.write(get_hash(USERDIC_CSV_PATH))
 
     if os.path.exists(USERDIC_BIN_PATH):
         pyopenjtalk.update_global_jtalk_with_user_dict(USERDIC_BIN_PATH)
@@ -89,12 +90,12 @@ _japanese_marks = re.compile(
 )
 
 # List of (symbol, Japanese) pairs for marks:
-_symbols_to_japanese = [(re.compile("%s" % x[0]), x[1]) for x in [("％", "パーセント")]]
+_symbols_to_japanese = [(re.compile(f"{x[0]}"), x[1]) for x in [("％", "パーセント")]]
 
 
 # List of (consonant, sokuon) pairs:
 _real_sokuon = [
-    (re.compile("%s" % x[0]), x[1])
+    (re.compile(f"{x[0]}"), x[1])
     for x in [
         (r"Q([↑↓]*[kg])", r"k#\1"),
         (r"Q([↑↓]*[tdjʧ])", r"t#\1"),
@@ -105,7 +106,7 @@ _real_sokuon = [
 
 # List of (consonant, hatsuon) pairs:
 _real_hatsuon = [
-    (re.compile("%s" % x[0]), x[1])
+    (re.compile(f"{x[0]}"), x[1])
     for x in [
         (r"N([↑↓]*[pbm])", r"m\1"),
         (r"N([↑↓]*[ʧʥj])", r"n^\1"),
@@ -129,7 +130,7 @@ def post_replace_ph(ph):
         "...": "…",
     }
 
-    if ph in rep_map.keys():
+    if ph in rep_map:
         ph = rep_map[ph]
     return ph
 

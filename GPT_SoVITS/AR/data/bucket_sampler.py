@@ -3,8 +3,9 @@
 import itertools
 import math
 import random
+from collections.abc import Iterator
 from random import shuffle
-from typing import Iterator, Optional, TypeVar
+from typing import TypeVar
 
 import torch
 import torch.distributed as dist
@@ -29,8 +30,8 @@ class DistributedBucketSampler(Sampler[T_co]):
     def __init__(
         self,
         dataset: Dataset,
-        num_replicas: Optional[int] = None,
-        rank: Optional[int] = None,
+        num_replicas: int | None = None,
+        rank: int | None = None,
         shuffle: bool = True,
         seed: int = 0,
         drop_last: bool = False,

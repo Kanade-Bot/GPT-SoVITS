@@ -150,119 +150,22 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-select = [
-  "E",  # pycodestyle（错误）
-  "W",  # pycodestyle（警告）
-  "F",  # pyflakes
-  "I",  # isort
-  "UP",  # pyupgrade
-  "B",  # flake8-bugbear
-  "C4",  # flake8-comprehensions
-  "SIM",  # flake8-simplify
-  "RUF",  # ruff 自有规则
-  "PIE",  # flake8-pie
-  "RET",  # flake8-return
-  "RSE",  # flake8-raise
-  "PERF",  # perflint
-  "PL",  # pylint
-  "PGH",  # pygrep-hooks
-  "BLE",  # flake8-blind-except
-]
+# 规则集用 ruff 默认（不写 select），只保留确实不想动的几条。
 ignore = [
-  # —— 明确要求忽略 ——
   "BLE001",  # 裸 except Exception：上游大量兜底 / 可选依赖探测逻辑，有意为之
-  # —— 与本代码库既有风格冲突、改动只动皮毛的 ——
-  "RUF100",  # 多余的 noqa：保留人工标注（包括未启用的规则码）
-  "E402",  # import 不在文件顶部：入口脚本靠先改 sys.path 再 import
-  "E501",  # 超长行：交给 formatter，长字符串 / 中文注释不强行折行
-  "E711",  # `== None`：上游惯用写法
-  "E712",  # `== True/False`：同上
-  "E721",  # `type(x) == y`：同上
-  "E722",  # 裸 `except:`：与 BLE001 同理
-  "E731",  # 赋值 lambda：回调里常用
-  "E741",  # 单字母变量 l/I/O：数学 / 模型代码惯用
-  "E701",  # 单行 `if x: y`：上游大量紧凑写法
-  "E702",  # 分号分隔多条语句：同上
-  "UP006",  # typing.List -> list：TorchScript 代码保留 typing 泛型写法
-  "UP007",  # Optional[X] -> X | None：同上
-  "UP035",  # 从 typing 导入 List/Dict 等：同上
-  "UP045",  # Optional[X] -> X | None（新规则）：同上
-  "UP031",  # printf 风格格式化：数量太多，行为等价
-  "UP037",  # 引号包裹的类型注解：同上
+  "RUF012",  # 类属性标注 ClassVar：上游模型定义不改
+  "B008",  # 默认参数里调用函数：FastAPI 的 Query()/File() 等惯用法
+  "B006",  # 可变默认参数：上游大量如此，运行正常
   "RUF001",  # 全角标点 / 中文字符：本仓库大量中文注释与文案
   "RUF002",  # 同上（docstring）
   "RUF003",  # 同上（注释）
-  "RUF005",  # 列表拼接改解包：纯性能提示，行为等价
-  "RUF012",  # 类属性标注 ClassVar：上游模型定义不改
-  "RUF013",  # 隐式 Optional：上游签名风格
-  "RUF017",  # sum(list_of_lists, []) 改链式展开：纯性能提示，非热点路径
-  "RUF059",  # 解包后未使用的变量：上游大量占位式解包，逐一改名收益低
-  "RET504",  # return 前的不必要赋值：上游常用于调试 / 可读性
-  "SIM102",  # 可合并的嵌套 if：可读性取舍
-  "SIM105",  # try-except 改 contextlib.suppress：可读性取舍
-  "SIM108",  # if-else 改三元表达式：可读性取舍
-  "SIM110",  # for 循环改 any()/all()：可读性取舍
-  "SIM112",  # 环境变量大小写：上游用大写
-  "SIM117",  # with 合并：可读性取舍
-  "SIM118",  # `x in d.keys()`：与 dict 视图迭代语义混淆
-  "C408",  # dict()/list() 改字面量：上游惯用
-  "B006",  # 可变默认参数：上游大量如此，运行正常
-  "B008",  # 默认参数里调用函数：同上
-  "B904",  # except 里 raise 不带 from：只影响 traceback 的链式展示
-  "B905",  # zip 不带 strict：补 strict 属行为变更，逐处确认成本高
-  "B028",  # warnings.warn 不带 stacklevel：只影响告警归属位置
-  "PGH003",  # 笼统的 type: ignore：上游写法
-  "PLC0414",  # `import x as x`：用于 __init__ 再导出
-  "PLC0415",  # 函数内 import：延迟加载重依赖是有意为之
-  "PLR0911",  # 返回语句过多
-  "PLR0912",  # 分支过多
-  "PLR0913",  # 参数过多
-  "PLR0915",  # 语句过多
-  "PLR0917",  # 位置参数过多
-  "PLR1714",  # `x == a or x == b` 改 `in`：张量 / 数组上语义容易变
-  "PLR2004",  # 魔法数字：模型超参 / 阈值无处不在
-  "PLW0108",  # 可内联的 lambda：上游写法
-  "PLW0602",  # 未赋值的 global
-  "PLW0603",  # global 语句：webui 回调共享状态
-  "PLW1510",  # subprocess.run 不带 check：上游靠返回码自行判断
-  "PLW2901",  # 循环变量被内部重赋值
-  "PLR1722",  # sys.exit 别名
-  "SIM115",  # open 不用 with：上游一次性读取写法
-  "SIM201",  # `not x == y` 改 `!=`：自定义 __eq__/__ne__ 的对象上语义会变
-  "SIM202",  # `not x != y` 改 `==`：同上
-  "RET503",  # 函数末尾隐式 return None：补上只是形式
-  "PERF401",  # for 循环 append 改列表推导：可读性取舍，非热点
-  "UP042",  # str+Enum 改 StrEnum：上游 Accel 导出脚本写法
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# 包的 __init__ 里允许只 import 不用（再导出）
-"**/__init__.py" = ["F401"]
-# 第三方代码 / 上游遗留写法：整体或按规则放行
-"GPT_SoVITS/BigVGAN/**" = ["F403", "F405"]  # vendored，`from .x import *` 再导出
-"GPT_SoVITS/eres2net/**" = ["PLR1704"]  # 说话人确认模型源码，循环变量与参数同名
-"GPT_SoVITS/AR/models/*_cudagraph.py" = ["F401"]  # 供 TorchScript / 其他模块按名引用的再导出
-"GPT_SoVITS/AR/modules/patched_mha_with_cache*.py" = ["F403", "F405"]  # `from torch.nn.functional import *`
-"GPT_SoVITS/text/g2pw/__init__.py" = ["F403", "F405"]
-"GPT_SoVITS/text/zh_normalization/**" = ["F403", "F405"]
-"GPT_SoVITS/text/tone_sandhi.py" = ["PLR1704"]  # PaddleSpeech 移植代码，循环变量与参数同名
-"GPT_SoVITS/module/ddp_utils.py" = ["B011"]  # 反向传播不应被调用，故意的 assert False
-"GPT_SoVITS/AR/modules/scaling.py" = ["F821"]  # fairseq 遗留：仅 TorchScript 分支引用的 _no_op
-"GPT_SoVITS/AR/modules/transformer.py" = ["F821"]  # 同上：_get_activation_fn / BalancedBasicNorm
-"GPT_SoVITS/AR/modules/transformer_onnx.py" = ["F821"]
-"api.py" = ["F811"]  # 同名函数分别挂 GET / POST 路由，是 FastAPI 的常见写法
-"GPT_SoVITS/export_torch_script_v3v4.py" = ["F811"]  # 导出脚本里同名函数的重复定义
-"test_*.py" = ["B023"]  # 测试里在循环内定义、同轮即调用的桩函数
-# 本仓库自用脚本：循环里故意保留最后一次的采样率，循环结束后还要用
-"smoke_test.py" = ["B007"]
-"val_infer.py" = ["B007"]
-"kanade_infer.py" = ["B007"]
-# 上游同款写法：循环下标在循环结束后还要用来截取结果
-"GPT_SoVITS/AR/models/t2s_model_onnx.py" = ["B007"]
-"GPT_SoVITS/onnx_export.py" = ["B007"]
-"GPT_SoVITS/AR/modules/optim.py" = ["B007"]
-# Qt 样式表字符串里的行尾空格，改了会动样式内容
-"GPT_SoVITS/inference_gui.py" = ["W291"]
+# 上游的包名 / 模块名（AR、Accel、TTS_infer_pack、cmd-denoise）已经写进 import 路径、文档和权重文件里的
+# 模块路径，改名代价远大于收益：只在这些路径放行 N999。
+"GPT_SoVITS/{AR,Accel,TTS_infer_pack}/**" = ["N999"]
+"tools/cmd-denoise.py" = ["N999"]
 
 [tool.ruff.format]
 # 上游文件 CRLF/LF 混杂；统一成 LF，避免跨平台编辑器与补丁工具再制造整文件 diff

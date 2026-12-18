@@ -1,11 +1,12 @@
 # This code is modified from https://github.com/PaddlePaddle/PaddleSpeech/tree/develop/paddlespeech/t2s/frontend/g2pw
 # This code is modified from https://github.com/GitYCC/g2pW
 
+import contextlib
 import json
 import os
 import warnings
 import zipfile
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import numpy as np
 import onnxruntime
@@ -19,16 +20,14 @@ from .dataset import get_char_phoneme_labels, get_phoneme_labels, prepare_onnx_i
 from .utils import load_config
 
 onnxruntime.set_default_logger_severity(3)
-try:
+with contextlib.suppress(Exception):
     onnxruntime.preload_dlls()
-except Exception:
-    pass
 warnings.filterwarnings("ignore")
 
 model_version = "1.1"
 
 
-def predict(session, onnx_input: Dict[str, Any], labels: List[str]) -> Tuple[List[str], List[float]]:
+def predict(session, onnx_input: dict[str, Any], labels: list[str]) -> tuple[list[str], list[float]]:
     all_preds = []
     all_confidences = []
     probs = session.run(
@@ -53,7 +52,7 @@ def predict(session, onnx_input: Dict[str, Any], labels: List[str]) -> Tuple[Lis
     return all_preds, all_confidences
 
 
-def _load_json_from_candidates(filename: str, candidate_dirs: List[str]) -> Dict[str, Any]:
+def _load_json_from_candidates(filename: str, candidate_dirs: list[str]) -> dict[str, Any]:
     for candidate_dir in candidate_dirs:
         if not candidate_dir:
             continue
@@ -100,7 +99,7 @@ class _G2PWBaseOnnxConverter:
         self,
         model_dir: str = "G2PWModel/",
         style: str = "bopomofo",
-        model_source: str = None,
+        model_source: str | None = None,
         enable_non_tradional_chinese: bool = False,
     ):
         self.model_dir = download_and_decompress(model_dir)
@@ -113,9 +112,8 @@ class _G2PWBaseOnnxConverter:
         polyphonic_chars_path = os.path.join(self.model_dir, "POLYPHONIC_CHARS.txt")
         monophonic_chars_path = os.path.join(self.model_dir, "MONOPHONIC_CHARS.txt")
 
-        self.polyphonic_chars = [
-            line.split("\t") for line in open(polyphonic_chars_path, encoding="utf-8").read().strip().split("\n")
-        ]
+        with open(polyphonic_chars_path, encoding="utf-8") as f:
+            self.polyphonic_chars = [line.split("\t") for line in f.read().strip().split("\n")]
         self.non_polyphonic = {
             "一",
             "不",
@@ -138,9 +136,8 @@ class _G2PWBaseOnnxConverter:
             "噢",
         }
         self.non_monophonic = {"似", "攢"}
-        self.monophonic_chars = [
-            line.split("\t") for line in open(monophonic_chars_path, encoding="utf-8").read().strip().split("\n")
-        ]
+        with open(monophonic_chars_path, encoding="utf-8") as f:
+            self.monophonic_chars = [line.split("\t") for line in f.read().strip().split("\n")]
         self.labels, self.char2phonemes = (
             get_char_phoneme_labels(polyphonic_chars=self.polyphonic_chars)
             if self.config.use_char_phoneme
@@ -199,7 +196,7 @@ class _G2PWBaseOnnxConverter:
         print(f'Warning: "{bopomofo}" cannot convert to pinyin')
         return None
 
-    def __call__(self, sentences: List[str]) -> List[List[str]]:
+    def __call__(self, sentences: list[str]) -> list[list[str]]:
         if isinstance(sentences, str):
             sentences = [sentences]
 
@@ -245,13 +242,13 @@ class _G2PWBaseOnnxConverter:
 
         return results
 
-    def _prepare_data(self, sentences: List[str]) -> Tuple[List[str], List[int], List[int], List[int], List[List[str]]]:
+    def _prepare_data(self, sentences: list[str]) -> tuple[list[str], list[int], list[int], list[int], list[list[str]]]:
         texts, model_query_ids, result_query_ids, sent_ids, partial_results = [], [], [], [], []
         for sent_id, sent in enumerate(sentences):
             sent_s = tranditional_to_simplified(sent)
             pypinyin_result = pinyin(sent_s, neutral_tone_with_five=True, style=Style.TONE3)
             partial_result = [None] * len(sent)
-            polyphonic_indices: List[int] = []
+            polyphonic_indices: list[int] = []
             for i, char in enumerate(sent):
                 if char in self.polyphonic_chars_new:
                     polyphonic_indices.append(i)
@@ -281,24 +278,24 @@ class _G2PWBaseOnnxConverter:
             partial_results.append(partial_result)
         return texts, model_query_ids, result_query_ids, sent_ids, partial_results
 
-    def _predict(self, model_input: Dict[str, Any]) -> Tuple[List[str], List[float]]:
+    def _predict(self, model_input: dict[str, Any]) -> tuple[list[str], list[float]]:
         raise NotImplementedError
 
     def _predict_with_sentence_dedup(
-        self, model_input: Dict[str, Any], texts: List[str]
-    ) -> Tuple[List[str], List[float]]:
+        self, model_input: dict[str, Any], texts: list[str]
+    ) -> tuple[list[str], list[float]]:
         if len(texts) <= 1:
             return self._predict(model_input=model_input)
 
-        grouped_indices: Dict[str, List[int]] = {}
+        grouped_indices: dict[str, list[int]] = {}
         for idx, text in enumerate(texts):
             grouped_indices.setdefault(text, []).append(idx)
 
         if all(len(indices) == 1 for indices in grouped_indices.values()):
             return self._predict(model_input=model_input)
 
-        preds: List[str] = [""] * len(texts)
-        confidences: List[float] = [0.0] * len(texts)
+        preds: list[str] = [""] * len(texts)
+        confidences: list[float] = [0.0] * len(texts)
         for indices in grouped_indices.values():
             group_input = {name: value[indices] for name, value in model_input.items()}
             if len(indices) > 1:
@@ -318,7 +315,7 @@ class G2PWOnnxConverter(_G2PWBaseOnnxConverter):
         self,
         model_dir: str = "G2PWModel/",
         style: str = "bopomofo",
-        model_source: str = None,
+        model_source: str | None = None,
         enable_non_tradional_chinese: bool = False,
     ):
         super().__init__(
@@ -351,5 +348,5 @@ class G2PWOnnxConverter(_G2PWBaseOnnxConverter):
                 providers=["CPUExecutionProvider"],
             )
 
-    def _predict(self, model_input: Dict[str, Any]) -> Tuple[List[str], List[float]]:
+    def _predict(self, model_input: dict[str, Any]) -> tuple[list[str], list[float]]:
         return predict(session=self.session_g2pw, onnx_input=model_input, labels=self.labels)

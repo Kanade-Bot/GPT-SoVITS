@@ -1,3 +1,4 @@
+import contextlib
 import os
 
 parent_directory = os.path.dirname(os.path.abspath(__file__))
@@ -29,7 +30,7 @@ class AudioPre:
             "agg": agg,
             "high_end_process": "mirroring",
         }
-        mp = ModelParameters("%s/lib/lib_v5/modelparams/4band_v2.json" % parent_directory)
+        mp = ModelParameters(f"{parent_directory}/lib/lib_v5/modelparams/4band_v2.json")
         model = Nets.CascadedASPPNet(mp.param["bins"] * 2)
         cpk = torch.load(model_path, map_location="cpu")
         model.load_state_dict(cpk)
@@ -117,7 +118,7 @@ class AudioPre:
                 )
             else:
                 wav_instrument = spec_utils.cmb_spectrogram_to_wave(y_spec_m, self.mp)
-            logger.info("%s instruments done" % name)
+            logger.info(f"{name} instruments done")
             if is_hp3 == True:
                 head = "vocal_"
             else:
@@ -139,15 +140,13 @@ class AudioPre:
                     self.mp.param["sr"],
                 )
                 if os.path.exists(path):
-                    opt_format_path = path[:-4] + ".%s" % format
-                    cmd = 'ffmpeg -i "%s" -vn "%s" -q:a 2 -y' % (path, opt_format_path)
+                    opt_format_path = path[:-4] + f".{format}"
+                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
                     print(cmd)
                     os.system(cmd)
                     if os.path.exists(opt_format_path):
-                        try:
+                        with contextlib.suppress(Exception):
                             os.remove(path)
-                        except:
-                            pass
         if vocal_root is not None:
             if is_hp3 == True:
                 head = "instrument_"
@@ -158,7 +157,7 @@ class AudioPre:
                 wav_vocals = spec_utils.cmb_spectrogram_to_wave(v_spec_m, self.mp, input_high_end_h, input_high_end_)
             else:
                 wav_vocals = spec_utils.cmb_spectrogram_to_wave(v_spec_m, self.mp)
-            logger.info("%s vocals done" % name)
+            logger.info(f"{name} vocals done")
             if format in ["wav", "flac"]:
                 sf.write(
                     os.path.join(
@@ -176,15 +175,13 @@ class AudioPre:
                     self.mp.param["sr"],
                 )
                 if os.path.exists(path):
-                    opt_format_path = path[:-4] + ".%s" % format
-                    cmd = 'ffmpeg -i "%s" -vn "%s" -q:a 2 -y' % (path, opt_format_path)
+                    opt_format_path = path[:-4] + f".{format}"
+                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
                     print(cmd)
                     os.system(cmd)
                     if os.path.exists(opt_format_path):
-                        try:
+                        with contextlib.suppress(Exception):
                             os.remove(path)
-                        except:
-                            pass
 
 
 class AudioPreDeEcho:
@@ -200,7 +197,7 @@ class AudioPreDeEcho:
             "agg": agg,
             "high_end_process": "mirroring",
         }
-        mp = ModelParameters("%s/lib/lib_v5/modelparams/4band_v3.json" % parent_directory)
+        mp = ModelParameters(f"{parent_directory}/lib/lib_v5/modelparams/4band_v3.json")
         nout = 64 if "DeReverb" in model_path else 48
         model = CascadedNet(mp.param["bins"] * 2, nout)
         cpk = torch.load(model_path, map_location="cpu")
@@ -288,7 +285,7 @@ class AudioPreDeEcho:
                 )
             else:
                 wav_instrument = spec_utils.cmb_spectrogram_to_wave(y_spec_m, self.mp)
-            logger.info("%s instruments done" % name)
+            logger.info(f"{name} instruments done")
             if format in ["wav", "flac"]:
                 sf.write(
                     os.path.join(
@@ -306,22 +303,20 @@ class AudioPreDeEcho:
                     self.mp.param["sr"],
                 )
                 if os.path.exists(path):
-                    opt_format_path = path[:-4] + ".%s" % format
-                    cmd = 'ffmpeg -i "%s" -vn "%s" -q:a 2 -y' % (path, opt_format_path)
+                    opt_format_path = path[:-4] + f".{format}"
+                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
                     print(cmd)
                     os.system(cmd)
                     if os.path.exists(opt_format_path):
-                        try:
+                        with contextlib.suppress(Exception):
                             os.remove(path)
-                        except:
-                            pass
         if vocal_root is not None:
             if self.data["high_end_process"].startswith("mirroring"):
                 input_high_end_ = spec_utils.mirroring(self.data["high_end_process"], v_spec_m, input_high_end, self.mp)
                 wav_vocals = spec_utils.cmb_spectrogram_to_wave(v_spec_m, self.mp, input_high_end_h, input_high_end_)
             else:
                 wav_vocals = spec_utils.cmb_spectrogram_to_wave(v_spec_m, self.mp)
-            logger.info("%s vocals done" % name)
+            logger.info(f"{name} vocals done")
             if format in ["wav", "flac"]:
                 sf.write(
                     os.path.join(
@@ -339,12 +334,10 @@ class AudioPreDeEcho:
                     self.mp.param["sr"],
                 )
                 if os.path.exists(path):
-                    opt_format_path = path[:-4] + ".%s" % format
-                    cmd = 'ffmpeg -i "%s" -vn "%s" -q:a 2 -y' % (path, opt_format_path)
+                    opt_format_path = path[:-4] + f".{format}"
+                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
                     print(cmd)
                     os.system(cmd)
                     if os.path.exists(opt_format_path):
-                        try:
+                        with contextlib.suppress(Exception):
                             os.remove(path)
-                        except:
-                            pass

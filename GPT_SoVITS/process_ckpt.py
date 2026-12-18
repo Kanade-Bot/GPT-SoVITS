@@ -16,9 +16,9 @@ def my_save(fea, path):  #####fix issue: torch.save doesn't support chinese path
     name = os.path.basename(path)
     if dir:  # 目标目录不存在时创建（权重目录已改为按需创建）
         os.makedirs(dir, exist_ok=True)
-    tmp_path = "%s.pth" % (ttime())
+    tmp_path = f"{ttime()}.pth"
     torch.save(fea, tmp_path)
-    shutil.move(tmp_path, "%s/%s" % (dir, name))
+    shutil.move(tmp_path, f"{dir}/{name}")
 
 
 from io import BytesIO
@@ -51,21 +51,21 @@ def savee(ckpt, name, epoch, steps, hps, model_version=None, lora_rank=None):
     try:
         opt = OrderedDict()
         opt["weight"] = {}
-        for key in ckpt.keys():
+        for key in ckpt:
             if "enc_q" in key:
                 continue
             opt["weight"][key] = ckpt[key].half()
         opt["config"] = hps
-        opt["info"] = "%sepoch_%siteration" % (epoch, steps)
+        opt["info"] = f"{epoch}epoch_{steps}iteration"
         if lora_rank:
             opt["lora_rank"] = lora_rank
-            my_save2(opt, "%s/%s.pth" % (hps.save_weight_dir, name), model_version)
+            my_save2(opt, f"{hps.save_weight_dir}/{name}.pth", model_version)
         elif model_version != None and "Pro" in model_version:
-            my_save2(opt, "%s/%s.pth" % (hps.save_weight_dir, name), model_version)
+            my_save2(opt, f"{hps.save_weight_dir}/{name}.pth", model_version)
         else:
-            my_save(opt, "%s/%s.pth" % (hps.save_weight_dir, name))
+            my_save(opt, f"{hps.save_weight_dir}/{name}.pth")
         return "Success."
-    except:
+    except Exception:
         return traceback.format_exc()
 
 
@@ -151,12 +151,12 @@ def get_sovits_version_from_path_fast(sovits_path):
 
 
 def load_sovits_new(sovits_path):
-    f = open(sovits_path, "rb")
-    meta = f.read(2)
-    if meta != b"PK":
-        data = b"PK" + f.read()
-        bio = BytesIO()
-        bio.write(data)
-        bio.seek(0)
-        return torch.load(bio, map_location="cpu", weights_only=False)
+    with open(sovits_path, "rb") as f:
+        meta = f.read(2)
+        if meta != b"PK":
+            data = b"PK" + f.read()
+            bio = BytesIO()
+            bio.write(data)
+            bio.seek(0)
+            return torch.load(bio, map_location="cpu", weights_only=False)
     return torch.load(sovits_path, map_location="cpu", weights_only=False)

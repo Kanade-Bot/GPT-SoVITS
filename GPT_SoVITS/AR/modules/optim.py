@@ -16,11 +16,12 @@
 import contextlib
 import logging
 from collections import defaultdict
-from typing import List, Tuple
 
 import torch
 from torch import Tensor
 from torch.optim import Optimizer
+
+logger = logging.getLogger(__name__)
 
 
 class BatchedOptimizer(Optimizer):
@@ -274,7 +275,7 @@ class ScaledAdam(BatchedOptimizer):
         # exp_avg_sq is the weighted sum of scaled gradients. as in Adam.
         state["exp_avg_sq"] = torch.zeros_like(p, memory_format=torch.preserve_format)
 
-    def _get_clipping_scale(self, group: dict, tuples: List[Tuple[Tensor, dict, List[str]]]) -> float:
+    def _get_clipping_scale(self, group: dict, tuples: list[tuple[Tensor, dict, list[str]]]) -> float:
         """
         Returns a scalar factor <= 1.0 that dictates gradient clipping, i.e. we will scale the gradients
         by this amount before applying the rest of the update.
@@ -333,8 +334,8 @@ class ScaledAdam(BatchedOptimizer):
                 first_state["num_clipped"] * 100.0 / clipping_update_period if "num_clipped" in first_state else 0.0
             )
             first_state["num_clipped"] = 0
-            quartiles = " ".join(["%.3e" % x for x in quartiles])
-            logging.info(
+            quartiles = " ".join([f"{x:.3e}" for x in quartiles])
+            logger.info(
                 f"Clipping_scale={clipping_scale}, grad-norm quartiles {quartiles}, threshold={threshold:.3e}, percent-clipped={percent_clipped:.1f}"
             )
 
@@ -343,7 +344,7 @@ class ScaledAdam(BatchedOptimizer):
         try:
             model_norm_threshold = first_state["model_norm_threshold"]
         except KeyError:
-            logging.info(
+            logger.info(
                 "Warning: model_norm_threshold not in state: possibly you changed config when restarting, adding clipping_scale option?"
             )
             return 1.0
@@ -351,13 +352,13 @@ class ScaledAdam(BatchedOptimizer):
         if ans < 1.0:
             first_state["num_clipped"] += 1
         if ans < 0.1:
-            logging.warning(f"Scaling gradients by {ans}, model_norm_threshold={model_norm_threshold}")
+            logger.warning(f"Scaling gradients by {ans}, model_norm_threshold={model_norm_threshold}")
             if self.show_dominant_parameters:
                 assert p.shape[0] == len(param_names)
                 self._show_gradient_dominating_parameter(tuples, tot_sumsq)
         return ans
 
-    def _show_gradient_dominating_parameter(self, tuples: List[Tuple[Tensor, dict, List[str]]], tot_sumsq: Tensor):
+    def _show_gradient_dominating_parameter(self, tuples: list[tuple[Tensor, dict, list[str]]], tot_sumsq: Tensor):
         """
         Show information of parameter which dominating tot_sumsq.
 
@@ -410,7 +411,7 @@ class ScaledAdam(BatchedOptimizer):
             dominant_rms,
             dominant_grad,
         ) = sorted_by_proportion[dominant_param_name]
-        logging.info(
+        logger.info(
             f"Parameter Dominating tot_sumsq {dominant_param_name}"
             f" with proportion {dominant_proportion:.2f},"
             f" where dominant_sumsq=(grad_sumsq*orig_rms_sq)"

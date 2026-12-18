@@ -1,12 +1,13 @@
 import logging
 import math
-from typing import Optional
 
 import torch
 from torch import nn
 from torch.nn import functional as F
 
 from module import commons
+
+logger = logging.getLogger(__name__)
 
 
 class LayerNorm(nn.Module):
@@ -67,7 +68,7 @@ class Encoder(nn.Module):
                 self.spk_emb_linear = nn.Linear(self.gin_channels, self.hidden_channels)
                 # vits2 says 3rd block, so idx is 2 by default
                 self.cond_layer_idx = kwargs.get("cond_layer_idx", 2)
-                logging.debug(self.gin_channels, self.cond_layer_idx)
+                logger.debug("gin_channels=%s cond_layer_idx=%s", self.gin_channels, self.cond_layer_idx)
                 assert self.cond_layer_idx < self.n_layers, "cond_layer_idx should be less than n_layers"
         self.drop = nn.Dropout(p_dropout)
         self.attn_layers = nn.ModuleList()
@@ -180,7 +181,7 @@ class MultiHeadAttention(nn.Module):
                 self.conv_k.weight.copy_(self.conv_q.weight)
                 self.conv_k.bias.copy_(self.conv_q.bias)
 
-    def forward(self, x, c, attn_mask: Optional[torch.Tensor] = None):
+    def forward(self, x, c, attn_mask: torch.Tensor | None = None):
         q = self.conv_q(x)
         k = self.conv_k(c)
         v = self.conv_v(c)
@@ -191,7 +192,7 @@ class MultiHeadAttention(nn.Module):
         x = self.conv_o(x)
         return x
 
-    def attention(self, query, key, value, mask: Optional[torch.Tensor] = None):
+    def attention(self, query, key, value, mask: torch.Tensor | None = None):
         # reshape [b, d, t] -> [b, n_h, t, d_k]
         b, d, t_s, _ = (*key.size(), query.size(2))
         query = query.view(b, self.n_heads, self.k_channels, -1).transpose(2, 3)

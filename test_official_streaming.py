@@ -305,7 +305,7 @@ class AcousticTests(unittest.TestCase):
     def test_prefixes_preserve_every_frame_in_order_and_flush_tail(self):
         for frames in (4, 196, 200, 204, 400, 404, 856):
             with self.subTest(frames=frames):
-                w, ref, req, updates, calls, decoded, progress = self.fixture(frames)
+                w, ref, req, updates, calls, _decoded, _progress = self.fixture(frames)
                 output = list(self.stream(w, updates, [], ref, req, threading.Event()))
                 pcm = np.concatenate(output)
                 expected = (torch.arange(frames).repeat_interleave(480).float() / 2000 * 32767).to(torch.int16).numpy()
@@ -314,7 +314,7 @@ class AcousticTests(unittest.TestCase):
                 self.assertTrue(all(n <= 1000 for n in calls))
 
     def test_first_window_precedes_eos_and_skips_unproductive_prefixes(self):
-        w, ref, req, updates, calls, decoded, progress = self.fixture(856)
+        w, ref, req, updates, _calls, decoded, progress = self.fixture(856)
         iterator = self.stream(w, updates, [], ref, req, threading.Event())
         first = next(iterator)
         self.assertEqual(first.size, 196 * 480)
@@ -434,41 +434,44 @@ class RNGTests(unittest.TestCase):
 class CancelTests(unittest.TestCase):
     def test_owner_thread_releases_waiting_and_bound_sessions(self):
         for waiting in (True, False):
-            e = T2SEngine.__new__(T2SEngine)
-            e._stop_event = threading.Event()
-            e._loop_thread = None
-            handle = T2SRequestHandle("test")
-            handle.cancelled.set()
-            session = SimpleNamespace(request_id="test")
-            e.handles = {"test": handle}
-            e.waiting_bind = [session] if waiting else []
-            bound = [] if waiting else [session]
-            with torch.inference_mode():
-                inference_buffer = torch.ones(1)
+            self._assert_owner_thread_releases(waiting)
 
-            def unbind(s):
-                inference_buffer[0] = 0
-                bound.remove(s)
+    def _assert_owner_thread_releases(self, waiting):
+        e = T2SEngine.__new__(T2SEngine)
+        e._stop_event = threading.Event()
+        e._loop_thread = None
+        handle = T2SRequestHandle("test")
+        handle.cancelled.set()
+        session = SimpleNamespace(request_id="test")
+        e.handles = {"test": handle}
+        e.waiting_bind = [session] if waiting else []
+        bound = [] if waiting else [session]
+        with torch.inference_mode():
+            inference_buffer = torch.ones(1)
 
-            e.model_runner = SimpleNamespace(bound_sessions=bound, unbind_session=unbind)
+        def unbind(s):
+            inference_buffer[0] = 0
+            bound.remove(s)
 
-            def step():
-                e._stop_event.set()
-                return []
+        e.model_runner = SimpleNamespace(bound_sessions=bound, unbind_session=unbind)
 
-            e.model_runner.decode_step = step
-            e._drain_new_requests = lambda: None
-            finalized = []
+        def step():
+            e._stop_event.set()
+            return []
 
-            def finalize(s, exc, cancelled=False):
-                finalized.append(cancelled)
-                e._stop_event.set()
+        e.model_runner.decode_step = step
+        e._drain_new_requests = lambda: None
+        finalized = []
 
-            e._finalize_session = finalize
-            e._background_loop()
-            self.assertEqual(finalized, [True])
-            self.assertEqual(e.waiting_bind, [])
-            self.assertEqual(bound, [])
+        def finalize(s, exc, cancelled=False):
+            finalized.append(cancelled)
+            e._stop_event.set()
+
+        e._finalize_session = finalize
+        e._background_loop()
+        self.assertEqual(finalized, [True])
+        self.assertEqual(e.waiting_bind, [])
+        self.assertEqual(bound, [])
 
 
 class TokenChunksTests(unittest.TestCase):

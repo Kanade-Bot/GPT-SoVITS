@@ -14,7 +14,7 @@ try:
     from gradio import analytics
 
     analytics.version_check = lambda: None
-except:
+except Exception:
     ...
 
 import gradio as gr
@@ -93,7 +93,6 @@ def b_previous_index(index, batch):
 
 
 def b_submit_change(*text_list):
-    global g_data_json
     change = False
     for i, new_text in enumerate(text_list):
         if g_index + i <= g_max_json_index:
@@ -107,26 +106,25 @@ def b_submit_change(*text_list):
 
 
 def b_delete_audio(*checkbox_list):
-    global g_data_json, g_index, g_max_json_index
+    global g_index, g_max_json_index
     b_save_file()
     change = False
     for i, checkbox in reversed(list(enumerate(checkbox_list))):
-        if g_index + i < len(g_data_json):
-            if checkbox == True:
-                g_data_json.pop(g_index + i)
-                change = True
+        if g_index + i < len(g_data_json) and checkbox == True:
+            g_data_json.pop(g_index + i)
+            change = True
 
     g_max_json_index = len(g_data_json) - 1
     if g_index > g_max_json_index:
         g_index = g_max_json_index
-        g_index = g_index if g_index >= 0 else 0
+        g_index = max(g_index, 0)
     if change:
         b_save_file()
     # return gr.Slider(value=g_index, maximum=(g_max_json_index if g_max_json_index>=0 else 0)), *b_change_index(g_index, g_batch)
     return {
         "value": g_index,
         "__type__": "update",
-        "maximum": (g_max_json_index if g_max_json_index >= 0 else 0),
+        "maximum": (max(g_max_json_index, 0)),
     }, *b_change_index(g_index, g_batch)
 
 
@@ -146,7 +144,7 @@ def get_next_path(filename):
 
 
 def b_audio_split(audio_breakpoint, *checkbox_list):
-    global g_data_json, g_max_json_index
+    global g_max_json_index
     checked_index = []
     for i, checkbox in enumerate(checkbox_list):
         if checkbox == True and g_index + i < len(g_data_json):
@@ -175,7 +173,7 @@ def b_audio_split(audio_breakpoint, *checkbox_list):
 
 
 def b_merge_audio(interval_r, *checkbox_list):
-    global g_data_json, g_max_json_index
+    global g_max_json_index
     b_save_file()
     checked_index = []
     audios_path = []
@@ -220,8 +218,7 @@ def b_merge_audio(interval_r, *checkbox_list):
 
 def b_save_json():
     with open(g_load_file, "w", encoding="utf-8") as file:
-        for data in g_data_json:
-            file.write(f"{json.dumps(data, ensure_ascii=False)}\n")
+        file.writelines(f"{json.dumps(data, ensure_ascii=False)}\n" for data in g_data_json)
 
 
 def b_save_list():
@@ -243,7 +240,7 @@ def b_load_json():
 
 
 def b_load_list():
-    global g_data_json, g_max_json_index
+    global g_max_json_index
     with open(g_load_file, encoding="utf-8") as source:
         data_list = source.readlines()
         for _ in data_list:
@@ -330,16 +327,15 @@ if __name__ == "__main__":
             btn_save_json = gr.Button("Save File", visible=True, scale=1)
             btn_invert_selection = gr.Button("Invert Selection", scale=1)
 
-        with gr.Row():
-            with gr.Column():
-                for _ in range(g_batch):
-                    with gr.Row():
-                        text = gr.Textbox(label="Text", visible=True, scale=5)
-                        audio_output = gr.Audio(label="Output Audio", visible=True, scale=5)
-                        audio_check = gr.Checkbox(label="Yes", show_label=True, info="Choose Audio", scale=1)
-                        g_text_list.append(text)
-                        g_audio_list.append(audio_output)
-                        g_checkbox_list.append(audio_check)
+        with gr.Row(), gr.Column():
+            for _ in range(g_batch):
+                with gr.Row():
+                    text = gr.Textbox(label="Text", visible=True, scale=5)
+                    audio_output = gr.Audio(label="Output Audio", visible=True, scale=5)
+                    audio_check = gr.Checkbox(label="Yes", show_label=True, info="Choose Audio", scale=1)
+                    g_text_list.append(text)
+                    g_audio_list.append(audio_output)
+                    g_checkbox_list.append(audio_check)
 
         with gr.Row():
             batchsize_slider = gr.Slider(

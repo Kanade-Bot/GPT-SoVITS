@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from collections.abc import MutableSequence
 from dataclasses import dataclass
-from typing import Optional, Protocol, Union
+from typing import Protocol
 
 import mlx.core as mx
 from rich.progress import Progress, TaskID
@@ -28,8 +28,8 @@ class T2SRequestMLX:
     early_stop_num: int = -1
     temperature: float = 1.0
     repetition_penalty: float = 1.35
-    request_id: Union[str, int] = -1
-    stream_interval: Optional[int] = None
+    request_id: str | int = -1
+    stream_interval: int | None = None
     return_partial: bool = True
     debug: bool = False
 
@@ -161,8 +161,8 @@ class T2SSessionMLX:
             self.start_time: float = 0.0
             self.total_tokens: int = 0
 
-            self.progress_task: Optional[TaskID] = None
-            self.progress: Optional[Progress] = None
+            self.progress_task: TaskID | None = None
+            self.progress: Progress | None = None
 
             self.id: int = id(self)
             self.slot_indices: list[int] = []

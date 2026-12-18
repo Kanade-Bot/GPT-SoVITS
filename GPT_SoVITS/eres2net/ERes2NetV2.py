@@ -10,7 +10,7 @@ both the model parameters and its computational cost.
 
 import math
 
-import pooling_layers as pooling_layers
+import pooling_layers
 import torch
 import torch.nn.functional as F
 from fusion import AFF
@@ -208,11 +208,9 @@ class ERes2NetV2(nn.Module):
     def _make_layer(self, block, planes, num_blocks, stride):
         strides = [stride] + [1] * (num_blocks - 1)
         layers = []
-        for stride in strides:
+        for s in strides:
             layers.append(
-                block(
-                    self.in_planes, planes, stride, baseWidth=self.baseWidth, scale=self.scale, expansion=self.expansion
-                )
+                block(self.in_planes, planes, s, baseWidth=self.baseWidth, scale=self.scale, expansion=self.expansion)
             )
             self.in_planes = planes * self.expansion
         return nn.Sequential(*layers)

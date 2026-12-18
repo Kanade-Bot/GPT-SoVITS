@@ -7,7 +7,7 @@ from __future__ import annotations
 import math
 from abc import ABC, abstractmethod
 from collections.abc import Callable, MutableSequence
-from typing import TYPE_CHECKING, Any, Literal, Optional
+from typing import TYPE_CHECKING, Any, Literal
 
 import mlx.core as mx
 from mlx import nn
@@ -64,7 +64,7 @@ class SinePositionalEmbedding(nn.Module):
         self.max_seq_length = max_seq_length
 
         self.reverse = False
-        self.pe: Optional[Array] = None
+        self.pe: Array | None = None
 
     def compute_pe(self, dtype: Dtype):
         """Compute the positional encodings."""
@@ -437,7 +437,7 @@ class T2SDecoderABC(nn.Module, ABC):
     def unbind_session_hook(self, session: T2SSession, runner: ModelRunner) -> None:
         return
 
-    def quantize(self, mode: Optional[Literal["Affine", "MXFP8"]] = None) -> None:
+    def quantize(self, mode: Literal["Affine", "MXFP8"] | None = None) -> None:
         if mode is None:
             return
         if mode not in {"Affine", "MXFP8"}:

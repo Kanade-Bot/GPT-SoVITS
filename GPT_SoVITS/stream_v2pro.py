@@ -1,5 +1,4 @@
 # 这是一个实验性质的实现，旨在探索 stream infer 的可能性。(xiao hai xie zhe wan de)
-from typing import List
 
 import torch
 
@@ -45,7 +44,7 @@ class StreamT2SModel(nn.Module):
         ref_bert: torch.Tensor,
         text_bert: torch.Tensor,
         top_k: int,
-    ) -> tuple[int, Tensor, Tensor, List[Tensor], List[Tensor]]:
+    ) -> tuple[int, Tensor, Tensor, list[Tensor], list[Tensor]]:
         bert = torch.cat([ref_bert.T, text_bert.T], 1)
         all_phoneme_ids = torch.cat([ref_seq, text_seq], 1)
         bert = bert.unsqueeze(0)
@@ -110,9 +109,9 @@ class StreamT2SModel(nn.Module):
         y_len: int,
         y: Tensor,
         xy_pos: Tensor,
-        k_cache: List[Tensor],
-        v_cache: List[Tensor],
-    ) -> tuple[Tensor, Tensor, int, List[Tensor], List[Tensor]]:
+        k_cache: list[Tensor],
+        v_cache: list[Tensor],
+    ) -> tuple[Tensor, Tensor, int, list[Tensor], list[Tensor]]:
         # [1, N] [N_layer, N, 1, 512] [N_layer, N, 1, 512] [1, N, 512] [1] [1, N, 512] [1, N]
         # y, k, v, y_emb, logits, samples = self.stage_decoder(y, k, v, y_emb, x_example)
         xy_dec, k_cache, v_cache = self.t2s.t2s_transformer.decode_next_token(xy_pos, k_cache, v_cache)
@@ -151,8 +150,8 @@ class StreamT2SModel(nn.Module):
         y_len: int,
         y: Tensor,
         xy_pos: Tensor,
-        k_cache: List[Tensor],
-        v_cache: List[Tensor],
+        k_cache: list[Tensor],
+        v_cache: list[Tensor],
     ):
         return self.decode_next_token(idx, top_k, y_len, y, xy_pos, k_cache, v_cache)
 
@@ -256,14 +255,14 @@ def test_stream(
 
     print(f"device: {device}")
 
-    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
+    ref_seq_id, ref_bert_T, _ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
     ref_seq = torch.LongTensor([ref_seq_id]).to(device)
     ref_bert = ref_bert_T.T
     if is_half:
         ref_bert = ref_bert.half()
     ref_bert = ref_bert.to(ref_seq.device)
 
-    text_seq_id, text_bert_T, norm_text = get_phones_and_bert(
+    text_seq_id, text_bert_T, _norm_text = get_phones_and_bert(
         "这是一个简单的示例，真没想到这么简单就完成了，真的神奇，接下来我们说说狐狸,可能这就是狐狸吧.它有长长的尾巴，尖尖的耳朵，传说中还有九条尾巴。你觉得狐狸神奇吗？",
         "auto",
         "v2",
@@ -374,13 +373,13 @@ def test_stream(
             elif stop:
                 audio_ = audio[last_idx * 1280 - 1280 * 8 :]
                 raw_audios.append(audio_)
-                i, x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
+                i, _x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
                 offset_index.append(i)
                 audio = audio_[i:]
             else:
                 audio_ = audio[last_idx * 1280 - 1280 * 8 : -1280 * 8]
                 raw_audios.append(audio_)
-                i, x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
+                i, _x = find_best_audio_offset_fast(last_audio_ret, audio_[:1280])
                 offset_index.append(i)
                 last_audio_ret = audio[-1280 * 8 : -1280 * 8 + 256]
                 audio = audio_[i:]
@@ -457,14 +456,14 @@ def export_prov2(
 
     print(f"device: {device}")
 
-    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(ref_text, lang, "v2")
+    ref_seq_id, ref_bert_T, _ref_norm_text = get_phones_and_bert(ref_text, lang, "v2")
     ref_seq = torch.LongTensor([ref_seq_id]).to(device)
     ref_bert = ref_bert_T.T
     if is_half:
         ref_bert = ref_bert.half()
     ref_bert = ref_bert.to(ref_seq.device)
 
-    text_seq_id, text_bert_T, norm_text = get_phones_and_bert(
+    text_seq_id, text_bert_T, _norm_text = get_phones_and_bert(
         "这是一个简单的示例，真没想到这么简单就完成了.The King and His Stories.Once there was a king.He likes to write stories, but his stories were not good.",
         "auto",
         "v2",

@@ -131,14 +131,14 @@ activate_portable_runtime(change_cwd=True)
 import os
 import sys
 import traceback
-from typing import Optional, Union
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
-sys.path.append("%s/GPT_SoVITS" % (now_dir))
+sys.path.append(f"{now_dir}/GPT_SoVITS")
 
 import argparse
 import asyncio
+import contextlib
 import signal
 import subprocess
 import threading
@@ -211,19 +211,19 @@ class TTS_Request(BaseModel):
     fragment_interval: float = 0.3
     seed: int = -1
     media_type: str = "wav"
-    streaming_mode: Union[bool, int] = False
+    streaming_mode: bool | int = False
     parallel_infer: bool = True
     use_cuda_graph: bool = True
     repetition_penalty: float = 1.35
-    sample_steps: Optional[int] = None
-    cfg_rate: Optional[float] = None
+    sample_steps: int | None = None
+    cfg_rate: float | None = None
     # cache-dit (DBCache) for the V3/V4/V5 DiT sampler; off by default. Field names match
     # the ones the TTS pipeline and the CLI use.
     cache_dit: str = "off"  # off | auto | f4 | f8 | f16
-    dbcache_fn: Optional[int] = None  # front blocks (overrides cache_dit)
-    dbcache_threshold: Optional[float] = None
-    dbcache_warmup: Optional[int] = None
-    dbcache_downsample: Optional[int] = None
+    dbcache_fn: int | None = None  # front blocks (overrides cache_dit)
+    dbcache_threshold: float | None = None
+    dbcache_warmup: int | None = None
+    dbcache_downsample: int | None = None
     super_sampling: bool = False
     overlap_length: int = 2
     min_chunk_length: int = 16
@@ -247,11 +247,8 @@ async def _await_shielded(awaitable):
     except asyncio.CancelledError:
         # AnyIO cancellation is level-triggered. Shield the in-flight worker call
         # until it finishes, then let the original cancellation unwind the stream.
-        with anyio.CancelScope(shield=True):
-            try:
-                await task
-            except BaseException:
-                pass
+        with anyio.CancelScope(shield=True), contextlib.suppress(BaseException):
+            await task
         raise
 
 
@@ -392,7 +389,7 @@ def handle_control(command: str):
         os.execl(sys.executable, sys.executable, "-I", *argv)
     elif command == "exit":
         os.kill(os.getpid(), signal.SIGTERM)
-        exit(0)
+        sys.exit(0)
 
 
 def check_params(req: dict):
@@ -608,7 +605,7 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
 
 
 @APP.get("/control")
-async def control(command: str = None):
+async def control(command: str | None = None):
     if command is None:
         return JSONResponse(status_code=400, content={"message": "command is required"})
     handle_control(command)
@@ -617,11 +614,11 @@ async def control(command: str = None):
 @APP.get("/tts")
 async def tts_get_endpoint(
     request: Request,
-    text: str = None,
-    text_lang: str = None,
-    ref_audio_path: str = None,
-    aux_ref_audio_paths: list = None,
-    prompt_lang: str = None,
+    text: str | None = None,
+    text_lang: str | None = None,
+    ref_audio_path: str | None = None,
+    aux_ref_audio_paths: list | None = None,
+    prompt_lang: str | None = None,
     prompt_text: str = "",
     top_k: int = 15,
     top_p: float = 1,
@@ -637,15 +634,15 @@ async def tts_get_endpoint(
     parallel_infer: bool = True,
     use_cuda_graph: bool = True,
     repetition_penalty: float = 1.35,
-    sample_steps: Optional[int] = None,
-    cfg_rate: Optional[float] = None,
+    sample_steps: int | None = None,
+    cfg_rate: float | None = None,
     cache_dit: str = "off",
-    dbcache_fn: Optional[int] = None,
-    dbcache_threshold: Optional[float] = None,
-    dbcache_warmup: Optional[int] = None,
-    dbcache_downsample: Optional[int] = None,
+    dbcache_fn: int | None = None,
+    dbcache_threshold: float | None = None,
+    dbcache_warmup: int | None = None,
+    dbcache_downsample: int | None = None,
     super_sampling: bool = False,
-    streaming_mode: Union[bool, int] = False,
+    streaming_mode: bool | int = False,
     overlap_length: int = 2,
     min_chunk_length: int = 16,
     gpt_streaming: bool = False,
@@ -711,7 +708,7 @@ async def tts_post_endpoint(request: TTS_Request, raw_request: Request):
 
 
 @APP.get("/set_refer_audio")
-async def set_refer_aduio(refer_audio_path: str = None):
+async def set_refer_aduio(refer_audio_path: str | None = None):
     try:
         async with _tts_pipeline_lock:
             await _run_in_threadpool_shielded(tts_pipeline.set_ref_audio, refer_audio_path)
@@ -740,7 +737,7 @@ async def set_refer_aduio(refer_audio_path: str = None):
 
 
 @APP.get("/set_gpt_weights")
-async def set_gpt_weights(weights_path: str = None):
+async def set_gpt_weights(weights_path: str | None = None):
     try:
         if weights_path in ["", None]:
             return JSONResponse(status_code=400, content={"message": "gpt weight path is required"})
@@ -753,7 +750,7 @@ async def set_gpt_weights(weights_path: str = None):
 
 
 @APP.get("/set_sovits_weights")
-async def set_sovits_weights(weights_path: str = None):
+async def set_sovits_weights(weights_path: str | None = None):
     try:
         if weights_path in ["", None]:
             return JSONResponse(status_code=400, content={"message": "sovits weight path is required"})
@@ -772,4 +769,4 @@ if __name__ == "__main__":
     except Exception:
         traceback.print_exc()
         os.kill(os.getpid(), signal.SIGTERM)
-        exit(0)
+        sys.exit(0)

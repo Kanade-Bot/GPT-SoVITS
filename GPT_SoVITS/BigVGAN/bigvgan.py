@@ -7,7 +7,6 @@
 import json
 import os
 from pathlib import Path
-from typing import Dict, Optional, Union
 
 import torch
 from huggingface_hub import PyTorchModelHubMixin, hf_hub_download
@@ -46,7 +45,7 @@ class AMPBlock1(torch.nn.Module):
         channels: int,
         kernel_size: int = 3,
         dilation: tuple = (1, 3, 5),
-        activation: str = None,
+        activation: str | None = None,
     ):
         super().__init__()
 
@@ -145,7 +144,7 @@ class AMPBlock2(torch.nn.Module):
         channels: int,
         kernel_size: int = 3,
         dilation: tuple = (1, 3, 5),
-        activation: str = None,
+        activation: str | None = None,
     ):
         super().__init__()
 
@@ -351,10 +350,10 @@ class BigVGAN(
         revision: str,
         cache_dir: str,
         force_download: bool,
-        proxies: Optional[Dict],
+        proxies: dict | None,
         resume_download: bool,
         local_files_only: bool,
-        token: Union[str, bool, None],
+        token: str | bool | None,
         map_location: str = "cpu",  # Additional argument
         strict: bool = False,  # Additional argument
         **model_kwargs,

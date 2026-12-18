@@ -8,7 +8,7 @@ from collections.abc import Generator, MutableSequence
 from dataclasses import dataclass, field
 from queue import Empty, SimpleQueue
 from threading import Event
-from typing import TYPE_CHECKING, Literal, Optional, Protocol, Union
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import torch
 from rich.progress import Progress, TaskID
@@ -24,13 +24,13 @@ dtype = torch.dtype
 
 @dataclass
 class T2SResult:
-    result: Optional[list[Tensor]] = None
+    result: list[Tensor] | None = None
     infer_speed: tuple[float, float] = (0.0, 0.0)  # Speed, Time
     total_tokens: int = 0
     status: Literal["Success", "Error"] = "Success"
-    request_id: Optional[Union[str, int]] = None
-    exception: Optional[Exception] = None
-    traceback: Optional[str] = None
+    request_id: str | int | None = None
+    exception: Exception | None = None
+    traceback: str | None = None
 
 
 @dataclass
@@ -46,38 +46,38 @@ class T2SRequest:
     temperature: float = 1.0
     repetition_penalty: float = 1.35
     use_cuda_graph: bool = False
-    request_id: Union[str, int] = -1
-    stream_interval: Optional[int] = None
+    request_id: str | int = -1
+    stream_interval: int | None = None
     return_partial: bool = True
     debug: bool = False
-    max_decode_steps: Optional[int] = None
+    max_decode_steps: int | None = None
 
 
 @dataclass
 class T2SStreamResponse:
-    request_id: Union[str, int]
+    request_id: str | int
     step: int
-    tokens: Optional[list[Tensor]]
+    tokens: list[Tensor] | None
     finished: bool = False
-    result: Optional[T2SResult] = None
-    exception: Optional[Exception] = None
-    ready_event: Optional[torch.cuda.Event] = None
+    result: T2SResult | None = None
+    exception: Exception | None = None
+    ready_event: torch.cuda.Event | None = None
 
 
 @dataclass
 class T2SRequestHandle:
-    request_id: Union[str, int]
+    request_id: str | int
     queue: SimpleQueue[T2SStreamResponse] = field(default_factory=SimpleQueue)
     done: bool = False
     cancelled: Event = field(default_factory=Event)
 
-    def get_nowait(self) -> Optional[T2SStreamResponse]:
+    def get_nowait(self) -> T2SStreamResponse | None:
         try:
             return self.queue.get_nowait()
         except Empty:
             return None
 
-    async def aget_nowait(self) -> Optional[T2SStreamResponse]:
+    async def aget_nowait(self) -> T2SStreamResponse | None:
         # Non-blocking coroutine wrapper for async callers.
         return self.get_nowait()
 
@@ -195,8 +195,8 @@ class T2SSession:
             self.total_tokens: int = 0
 
             self.prefill_hidden: Tensor
-            self.progress_task: Optional[TaskID] = None
-            self.progress: Optional[Progress] = None
+            self.progress_task: TaskID | None = None
+            self.progress: Progress | None = None
 
             self.id: int = id(self)
             self.slot_indices: list[int] = []

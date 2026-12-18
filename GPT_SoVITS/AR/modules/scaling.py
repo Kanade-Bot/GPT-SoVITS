@@ -14,7 +14,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import random
-from typing import Optional, Tuple
 
 import torch
 from torch import Tensor, nn
@@ -92,7 +91,7 @@ class ActivationBalancerFunction(torch.autograd.Function):
         ctx,
         x: Tensor,
         scale_factor: Tensor,
-        sign_factor: Optional[Tensor],
+        sign_factor: Tensor | None,
         channel_dim: int,
     ) -> Tensor:
         if channel_dim < 0:
@@ -106,7 +105,7 @@ class ActivationBalancerFunction(torch.autograd.Function):
         return x
 
     @staticmethod
-    def backward(ctx, x_grad: Tensor) -> Tuple[Tensor, None, None, None]:
+    def backward(ctx, x_grad: Tensor) -> tuple[Tensor, None, None, None]:
         if len(ctx.saved_tensors) == 3:
             xgt0, scale_factor, sign_factor = ctx.saved_tensors
             for _ in range(ctx.channel_dim, x_grad.ndim - 1):
@@ -302,6 +301,15 @@ class ActivationBalancer(torch.nn.Module):
                 self.channel_dim,
             )
         return _no_op(x)
+
+
+def _no_op(x: Tensor) -> Tensor:
+    if torch.jit.is_scripting() or torch.jit.is_tracing():
+        return x
+    else:
+        # a no-op function that will have a node in the autograd graph,
+        # to avoid certain bugs relating to backward hooks
+        return x.chunk(1, dim=-1)[0]
 
 
 def BalancedDoubleSwish(d_model, channel_dim=-1, max_abs=10.0, min_prob=0.25) -> nn.Sequential:

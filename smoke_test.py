@@ -19,7 +19,8 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "GPT_SoVITS"))  # AR/BigVGAN/module 等在此目录下
 
 # 1) 生成 CPU/单精度配置
-cfg = yaml.safe_load(open("GPT_SoVITS/configs/tts_infer.yaml", encoding="utf-8"))
+with open("GPT_SoVITS/configs/tts_infer.yaml", encoding="utf-8") as f:
+    cfg = yaml.safe_load(f)
 cfg["custom"].update({"device": "cpu", "is_half": False})
 Path("/tmp/tts_infer_cpu.yaml").write_text(yaml.dump(cfg, allow_unicode=True))
 
@@ -31,6 +32,7 @@ for line in (ROOT / "local/dataset/kanade_val/kanade_val.list").read_text(encodi
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", wav],
         capture_output=True,
         text=True,
+        check=False,
     )
     if 3.0 <= float(r.stdout) <= 7.0:
         ref_wav, ref_text = wav, txt

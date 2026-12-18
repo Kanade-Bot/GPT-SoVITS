@@ -25,7 +25,7 @@ if os.path.exists(tmp):
     for name in os.listdir(tmp):
         if name == "jieba.cache":
             continue
-        path = "%s/%s" % (tmp, name)
+        path = f"{tmp}/{name}"
         delete = os.remove if os.path.isfile(path) else shutil.rmtree
         try:
             delete(path)
@@ -39,18 +39,17 @@ for path in site.getsitepackages():
     if "packages" in path:
         site_packages_roots.append(path)
 if site_packages_roots == []:
-    site_packages_roots = ["%s/runtime/Lib/site-packages" % now_dir]
+    site_packages_roots = [f"{now_dir}/runtime/Lib/site-packages"]
 # os.environ["OPENBLAS_NUM_THREADS"] = "4"
 os.environ["no_proxy"] = "localhost, 127.0.0.1, ::1"
 os.environ["all_proxy"] = ""
 for site_packages_root in site_packages_roots:
     if os.path.exists(site_packages_root):
         try:
-            with open("%s/users.pth" % (site_packages_root), "w") as f:
+            with open(f"{site_packages_root}/users.pth", "w") as f:
                 f.write(
                     # "%s\n%s/runtime\n%s/tools\n%s/tools/asr\n%s/GPT_SoVITS\n%s/tools/uvr5"
-                    "%s\n%s/GPT_SoVITS/BigVGAN\n%s/tools\n%s/tools/asr\n%s/GPT_SoVITS\n%s/tools/uvr5"
-                    % (now_dir, now_dir, now_dir, now_dir, now_dir, now_dir)
+                    f"{now_dir}\n{now_dir}/GPT_SoVITS/BigVGAN\n{now_dir}/tools\n{now_dir}/tools/asr\n{now_dir}/GPT_SoVITS\n{now_dir}/tools/uvr5"
                 )
             break
         except PermissionError:
@@ -145,7 +144,7 @@ def fix_gpu_number(input):  # 将越界的number强制改到界内
     try:
         if int(input) not in set_gpu_numbers:
             return default_gpu_numbers
-    except:
+    except Exception:
         return input
     return input
 
@@ -156,7 +155,7 @@ def fix_gpu_numbers(inputs):
         for input in inputs.split(","):
             output.append(str(fix_gpu_number(input)))
         return ",".join(output)
-    except:
+    except Exception:
         return inputs
 
 
@@ -181,10 +180,10 @@ def check_pretrained_is_exist(version):
 
 
 check_pretrained_is_exist(version)
-for key in pretrained_sovits_name.keys():
+for key in pretrained_sovits_name:
     if os.path.exists(pretrained_sovits_name[key]) == False:
         pretrained_sovits_name[key] = ""
-for key in pretrained_gpt_name.keys():
+for key in pretrained_gpt_name:
     if os.path.exists(pretrained_gpt_name[key]) == False:
         pretrained_gpt_name[key] = ""
 
@@ -230,9 +229,9 @@ system = platform.system()
 
 def kill_process(pid, process_name=""):
     if system == "Windows":
-        cmd = "taskkill /t /f /pid %s" % pid
+        cmd = f"taskkill /t /f /pid {pid}"
         # os.system(cmd)
-        subprocess.run(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(cmd, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     else:
         kill_proc_tree(pid)
     print(process_name + i18n("进程已终止"))
@@ -268,12 +267,7 @@ def change_label(path_list):
     if p_label is None:
         check_for_existance([path_list])
         path_list = my_utils.clean_path(path_list)
-        cmd = '"%s" -s tools/subfix_webui.py --load_list "%s" --webui_port %s --is_share %s' % (
-            python_exec,
-            path_list,
-            webui_port_subfix,
-            is_share,
-        )
+        cmd = f'"{python_exec}" -s tools/subfix_webui.py --load_list "{path_list}" --webui_port {webui_port_subfix} --is_share {is_share}'
         yield (
             process_info(process_name_subfix, "opened"),
             {"__type__": "update", "visible": False},
@@ -297,13 +291,7 @@ process_name_uvr5 = i18n("人声分离WebUI")
 def change_uvr5():
     global p_uvr5
     if p_uvr5 is None:
-        cmd = '"%s" -s tools/uvr5/webui.py "%s" %s %s %s' % (
-            python_exec,
-            infer_device,
-            is_half,
-            webui_port_uvr5,
-            is_share,
-        )
+        cmd = f'"{python_exec}" -s tools/uvr5/webui.py "{infer_device}" {is_half} {webui_port_uvr5} {is_share}'
         yield (
             process_info(process_name_uvr5, "opened"),
             {"__type__": "update", "visible": False},
@@ -327,9 +315,9 @@ process_name_tts = i18n("TTS推理WebUI")
 def change_tts_inference(bert_path, cnhubert_base_path, gpu_number, gpt_path, sovits_path, batched_infer_enabled):
     global p_tts_inference
     if batched_infer_enabled:
-        cmd = '"%s" -s GPT_SoVITS/inference_webui_fast.py "%s"' % (python_exec, language)
+        cmd = f'"{python_exec}" -s GPT_SoVITS/inference_webui_fast.py "{language}"'
     else:
-        cmd = '"%s" -s GPT_SoVITS/inference_webui.py "%s"' % (python_exec, language)
+        cmd = f'"{python_exec}" -s GPT_SoVITS/inference_webui.py "{language}"'
     # #####v3暂不支持加速推理
     # if version=="v3":
     #     cmd = '"%s" GPT_SoVITS/inference_webui.py "%s"'%(python_exec, language)
@@ -433,11 +421,9 @@ def open_denoise(denoise_inp_dir, denoise_opt_dir):
         denoise_inp_dir = my_utils.clean_path(denoise_inp_dir)
         denoise_opt_dir = my_utils.clean_path(denoise_opt_dir)
         check_for_existance([denoise_inp_dir])
-        cmd = '"%s" -s tools/cmd-denoise.py -i "%s" -o "%s" -p %s' % (
-            python_exec,
-            denoise_inp_dir,
-            denoise_opt_dir,
-            "float16" if is_half == True else "float32",
+        cmd = (
+            f'"{python_exec}" -s tools/cmd-denoise.py -i "{denoise_inp_dir}" -o "{denoise_opt_dir}"'
+            f" -p {'float16' if is_half == True else 'float32'}"
         )
 
         yield (
@@ -510,8 +496,8 @@ def open1Ba(
         with open(config_file) as f:
             data = f.read()
             data = json.loads(data)
-        s2_dir = "%s/%s" % (exp_root, exp_name)
-        os.makedirs("%s/logs_s2_%s" % (s2_dir, version), exist_ok=True)
+        s2_dir = f"{exp_root}/{exp_name}"
+        os.makedirs(f"{s2_dir}/logs_s2_{version}", exist_ok=True)
         if check_for_existance([s2_dir], is_train=True):
             check_details([s2_dir], is_train=True)
         if is_half == False:
@@ -533,16 +519,13 @@ def open1Ba(
         data["save_weight_dir"] = SoVITS_weight_version2root[version]
         data["name"] = exp_name
         data["version"] = version
-        tmp_config_path = "%s/tmp_s2.json" % tmp
+        tmp_config_path = f"{tmp}/tmp_s2.json"
         with open(tmp_config_path, "w") as f:
             f.write(json.dumps(data))
         if version in ["v1", "v2", "v2Pro", "v2ProPlus"]:
-            cmd = '"%s" -s GPT_SoVITS/s2_train.py --config "%s"' % (python_exec, tmp_config_path)
+            cmd = f'"{python_exec}" -s GPT_SoVITS/s2_train.py --config "{tmp_config_path}"'
         else:
-            cmd = '"%s" -s GPT_SoVITS/s2_train_v3_lora.py --config "%s"' % (
-                python_exec,
-                tmp_config_path,
-            )
+            cmd = f'"{python_exec}" -s GPT_SoVITS/s2_train_v3_lora.py --config "{tmp_config_path}"'
         yield (
             process_info(process_name_sovits, "opened"),
             {"__type__": "update", "visible": False},
@@ -607,8 +590,8 @@ def open1Bb(
         ) as f:
             data = f.read()
             data = yaml.load(data, Loader=yaml.FullLoader)
-        s1_dir = "%s/%s" % (exp_root, exp_name)
-        os.makedirs("%s/logs_s1" % (s1_dir), exist_ok=True)
+        s1_dir = f"{exp_root}/{exp_name}"
+        os.makedirs(f"{s1_dir}/logs_s1", exist_ok=True)
         if check_for_existance([s1_dir], is_train=True):
             check_details([s1_dir], is_train=True)
         if is_half == False:
@@ -623,18 +606,18 @@ def open1Bb(
         data["train"]["if_dpo"] = if_dpo
         data["train"]["half_weights_save_dir"] = GPT_weight_version2root[version]
         data["train"]["exp_name"] = exp_name
-        data["train_semantic_path"] = "%s/6-name2semantic.tsv" % s1_dir
-        data["train_phoneme_path"] = "%s/2-name2text.txt" % s1_dir
-        data["output_dir"] = "%s/logs_s1_%s" % (s1_dir, version)
+        data["train_semantic_path"] = f"{s1_dir}/6-name2semantic.tsv"
+        data["train_phoneme_path"] = f"{s1_dir}/2-name2text.txt"
+        data["output_dir"] = f"{s1_dir}/logs_s1_{version}"
         # data["version"]=version
 
         os.environ["_CUDA_VISIBLE_DEVICES"] = str(fix_gpu_numbers(gpu_numbers.replace("-", ",")))
         os.environ["hz"] = "25hz"
-        tmp_config_path = "%s/tmp_s1.yaml" % tmp
+        tmp_config_path = f"{tmp}/tmp_s1.yaml"
         with open(tmp_config_path, "w") as f:
             f.write(yaml.dump(data, default_flow_style=False))
         # cmd = '"%s" GPT_SoVITS/s1_train.py --config_file "%s" --train_semantic_path "%s/6-name2semantic.tsv" --train_phoneme_path "%s/2-name2text.txt" --output_dir "%s/logs_s1"'%(python_exec,tmp_config_path,s1_dir,s1_dir,s1_dir)
-        cmd = '"%s" -s GPT_SoVITS/s1_train.py --config_file "%s" ' % (python_exec, tmp_config_path)
+        cmd = f'"{python_exec}" -s GPT_SoVITS/s1_train.py --config_file "{tmp_config_path}" '
         yield (
             process_info(process_name_gpt, "opened"),
             {"__type__": "update", "visible": False},
@@ -711,20 +694,7 @@ def open_slice(inp, opt_root, threshold, min_length, min_interval, hop_size, max
         return
     if ps_slice == []:
         for i_part in range(n_parts):
-            cmd = '"%s" -s tools/slice_audio.py "%s" "%s" %s %s %s %s %s %s %s %s %s' % (
-                python_exec,
-                inp,
-                opt_root,
-                threshold,
-                min_length,
-                min_interval,
-                hop_size,
-                max_sil_kept,
-                _max,
-                alpha,
-                i_part,
-                n_parts,
-            )
+            cmd = f'"{python_exec}" -s tools/slice_audio.py "{inp}" "{opt_root}" {threshold} {min_length} {min_interval} {hop_size} {max_sil_kept} {_max} {alpha} {i_part} {n_parts}'
             print(cmd)
             p = Popen(cmd, shell=True)
             ps_slice.append(p)
@@ -764,7 +734,7 @@ def close_slice():
         for p_slice in ps_slice:
             try:
                 kill_process(p_slice.pid, process_name_slice)
-            except:
+            except Exception:
                 traceback.print_exc()
         ps_slice = []
     return (
@@ -786,7 +756,7 @@ def open1a(inp_text, inp_wav_dir, exp_name, gpu_numbers, bert_pretrained_dir):
         check_details([inp_text, inp_wav_dir], is_dataset_processing=True)
     exp_name = exp_name.rstrip(" ")
     if ps1a == []:
-        opt_dir = "%s/%s" % (exp_root, exp_name)
+        opt_dir = f"{exp_root}/{exp_name}"
         config = {
             "inp_text": inp_text,
             "inp_wav_dir": inp_wav_dir,
@@ -806,7 +776,7 @@ def open1a(inp_text, inp_wav_dir, exp_name, gpu_numbers, bert_pretrained_dir):
                 }
             )
             os.environ.update(config)
-            cmd = '"%s" -s GPT_SoVITS/prepare_datasets/1-get-text.py' % python_exec
+            cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/1-get-text.py'
             print(cmd)
             p = Popen(cmd, shell=True)
             ps1a.append(p)
@@ -819,11 +789,11 @@ def open1a(inp_text, inp_wav_dir, exp_name, gpu_numbers, bert_pretrained_dir):
             p.wait()
         opt = []
         for i_part in range(all_parts):
-            txt_path = "%s/2-name2text-%s.txt" % (opt_dir, i_part)
+            txt_path = f"{opt_dir}/2-name2text-{i_part}.txt"
             with open(txt_path, encoding="utf8") as f:
                 opt += f.read().strip("\n").split("\n")
             os.remove(txt_path)
-        path_text = "%s/2-name2text.txt" % opt_dir
+        path_text = f"{opt_dir}/2-name2text.txt"
         with open(path_text, "w", encoding="utf8") as f:
             f.write("\n".join(opt) + "\n")
         ps1a = []
@@ -853,7 +823,7 @@ def close1a():
         for p1a in ps1a:
             try:
                 kill_process(p1a.pid, process_name_1a)
-            except:
+            except Exception:
                 traceback.print_exc()
         ps1a = []
     return (
@@ -880,7 +850,7 @@ def open1b(version, inp_text, inp_wav_dir, exp_name, gpu_numbers, ssl_pretrained
             "inp_text": inp_text,
             "inp_wav_dir": inp_wav_dir,
             "exp_name": exp_name,
-            "opt_dir": "%s/%s" % (exp_root, exp_name),
+            "opt_dir": f"{exp_root}/{exp_name}",
             "cnhubert_base_dir": ssl_pretrained_dir,
             "sv_path": sv_path,
             "is_half": str(is_half),
@@ -896,7 +866,7 @@ def open1b(version, inp_text, inp_wav_dir, exp_name, gpu_numbers, ssl_pretrained
                 }
             )
             os.environ.update(config)
-            cmd = '"%s" -s GPT_SoVITS/prepare_datasets/2-get-hubert-wav32k.py' % python_exec
+            cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/2-get-hubert-wav32k.py'
             print(cmd)
             p = Popen(cmd, shell=True)
             ps1b.append(p)
@@ -918,7 +888,7 @@ def open1b(version, inp_text, inp_wav_dir, exp_name, gpu_numbers, ssl_pretrained
                     }
                 )
                 os.environ.update(config)
-                cmd = '"%s" -s GPT_SoVITS/prepare_datasets/2-get-sv.py' % python_exec
+                cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/2-get-sv.py'
                 print(cmd)
                 p = Popen(cmd, shell=True)
                 ps1b.append(p)
@@ -944,7 +914,7 @@ def close1b():
         for p1b in ps1b:
             try:
                 kill_process(p1b.pid, process_name_1b)
-            except:
+            except Exception:
                 traceback.print_exc()
         ps1b = []
     return (
@@ -965,7 +935,7 @@ def open1c(version, inp_text, inp_wav_dir, exp_name, gpu_numbers, pretrained_s2G
         check_details([inp_text, inp_wav_dir], is_dataset_processing=True)
     exp_name = exp_name.rstrip(" ")
     if ps1c == []:
-        opt_dir = "%s/%s" % (exp_root, exp_name)
+        opt_dir = f"{exp_root}/{exp_name}"
         config_file = (
             "GPT_SoVITS/configs/s2.json"
             if version not in {"v2Pro", "v2ProPlus"}
@@ -990,7 +960,7 @@ def open1c(version, inp_text, inp_wav_dir, exp_name, gpu_numbers, pretrained_s2G
                 }
             )
             os.environ.update(config)
-            cmd = '"%s" -s GPT_SoVITS/prepare_datasets/3-get-semantic.py' % python_exec
+            cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/3-get-semantic.py'
             print(cmd)
             p = Popen(cmd, shell=True)
             ps1c.append(p)
@@ -1002,9 +972,9 @@ def open1c(version, inp_text, inp_wav_dir, exp_name, gpu_numbers, pretrained_s2G
         for p in ps1c:
             p.wait()
         opt = ["item_name\tsemantic_audio"]
-        path_semantic = "%s/6-name2semantic.tsv" % opt_dir
+        path_semantic = f"{opt_dir}/6-name2semantic.tsv"
         for i_part in range(all_parts):
-            semantic_path = "%s/6-name2semantic-%s.tsv" % (opt_dir, i_part)
+            semantic_path = f"{opt_dir}/6-name2semantic-{i_part}.tsv"
             with open(semantic_path, encoding="utf8") as f:
                 opt += f.read().strip("\n").split("\n")
             os.remove(semantic_path)
@@ -1030,7 +1000,7 @@ def close1c():
         for p1c in ps1c:
             try:
                 kill_process(p1c.pid, process_name_1c)
-            except:
+            except Exception:
                 traceback.print_exc()
         ps1c = []
     return (
@@ -1063,14 +1033,15 @@ def open1abc(
         check_details([inp_text, inp_wav_dir], is_dataset_processing=True)
     exp_name = exp_name.rstrip(" ")
     if ps1abc == []:
-        opt_dir = "%s/%s" % (exp_root, exp_name)
+        opt_dir = f"{exp_root}/{exp_name}"
         try:
             #############################1a
-            path_text = "%s/2-name2text.txt" % opt_dir
-            if os.path.exists(path_text) == False or (
-                os.path.exists(path_text) == True
-                and len(open(path_text, encoding="utf8").read().strip("\n").split("\n")) < 2
-            ):
+            path_text = f"{opt_dir}/2-name2text.txt"
+            run_1a = not os.path.exists(path_text)
+            if not run_1a:
+                with open(path_text, encoding="utf8") as f:
+                    run_1a = len(f.read().strip("\n").split("\n")) < 2
+            if run_1a:
                 config = {
                     "inp_text": inp_text,
                     "inp_wav_dir": inp_wav_dir,
@@ -1090,7 +1061,7 @@ def open1abc(
                         }
                     )
                     os.environ.update(config)
-                    cmd = '"%s" -s GPT_SoVITS/prepare_datasets/1-get-text.py' % python_exec
+                    cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/1-get-text.py'
                     print(cmd)
                     p = Popen(cmd, shell=True)
                     ps1abc.append(p)
@@ -1104,7 +1075,7 @@ def open1abc(
 
                 opt = []
                 for i_part in range(all_parts):  # txt_path="%s/2-name2text-%s.txt"%(opt_dir,i_part)
-                    txt_path = "%s/2-name2text-%s.txt" % (opt_dir, i_part)
+                    txt_path = f"{opt_dir}/2-name2text-{i_part}.txt"
                     with open(txt_path, encoding="utf8") as f:
                         opt += f.read().strip("\n").split("\n")
                     os.remove(txt_path)
@@ -1137,7 +1108,7 @@ def open1abc(
                     }
                 )
                 os.environ.update(config)
-                cmd = '"%s" -s GPT_SoVITS/prepare_datasets/2-get-hubert-wav32k.py' % python_exec
+                cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/2-get-hubert-wav32k.py'
                 print(cmd)
                 p = Popen(cmd, shell=True)
                 ps1abc.append(p)
@@ -1159,7 +1130,7 @@ def open1abc(
                         }
                     )
                     os.environ.update(config)
-                    cmd = '"%s" -s GPT_SoVITS/prepare_datasets/2-get-sv.py' % python_exec
+                    cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/2-get-sv.py'
                     print(cmd)
                     p = Popen(cmd, shell=True)
                     ps1abc.append(p)
@@ -1172,7 +1143,7 @@ def open1abc(
                 {"__type__": "update", "visible": True},
             )
             #############################1c
-            path_semantic = "%s/6-name2semantic.tsv" % opt_dir
+            path_semantic = f"{opt_dir}/6-name2semantic.tsv"
             if os.path.exists(path_semantic) == False or (
                 os.path.exists(path_semantic) == True and os.path.getsize(path_semantic) < 31
             ):
@@ -1199,7 +1170,7 @@ def open1abc(
                         }
                     )
                     os.environ.update(config)
-                    cmd = '"%s" -s GPT_SoVITS/prepare_datasets/3-get-semantic.py' % python_exec
+                    cmd = f'"{python_exec}" -s GPT_SoVITS/prepare_datasets/3-get-semantic.py'
                     print(cmd)
                     p = Popen(cmd, shell=True)
                     ps1abc.append(p)
@@ -1213,7 +1184,7 @@ def open1abc(
 
                 opt = ["item_name\tsemantic_audio"]
                 for i_part in range(all_parts):
-                    semantic_path = "%s/6-name2semantic-%s.tsv" % (opt_dir, i_part)
+                    semantic_path = f"{opt_dir}/6-name2semantic-{i_part}.tsv"
                     with open(semantic_path, encoding="utf8") as f:
                         opt += f.read().strip("\n").split("\n")
                     os.remove(semantic_path)
@@ -1230,7 +1201,7 @@ def open1abc(
                 {"__type__": "update", "visible": True},
                 {"__type__": "update", "visible": False},
             )
-        except:
+        except Exception:
             traceback.print_exc()
             close1abc()
             yield (
@@ -1252,7 +1223,7 @@ def close1abc():
         for p1abc in ps1abc:
             try:
                 kill_process(p1abc.pid, process_name_1abc)
-            except:
+            except Exception:
                 traceback.print_exc()
         ps1abc = []
     return (
@@ -1302,7 +1273,7 @@ def switch_version(version_):
 if os.path.exists("GPT_SoVITS/text/G2PWModel"):
     ...
 else:
-    cmd = '"%s" -s GPT_SoVITS/download.py' % python_exec
+    cmd = f'"{python_exec}" -s GPT_SoVITS/download.py'
     p = Popen(cmd, shell=True)
     p.wait()
 
@@ -1322,82 +1293,77 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
 
     with gr.Tabs():
         with gr.TabItem("0-" + i18n("前置数据集获取工具")):  # 提前随机切片防止uvr5爆内存->uvr5->slicer->asr->打标
-            with gr.Accordion(label="0a-" + i18n("UVR5人声伴奏分离&去混响去延迟工具")):
-                with gr.Row():
-                    with gr.Column(scale=3):
-                        with gr.Row():
-                            uvr5_info = gr.Textbox(label=process_info(process_name_uvr5, "info"))
-                    open_uvr5 = gr.Button(
-                        value=process_info(process_name_uvr5, "open"),
-                        variant="primary",
-                        visible=True,
-                    )
-                    close_uvr5 = gr.Button(
-                        value=process_info(process_name_uvr5, "close"),
-                        variant="primary",
-                        visible=False,
-                    )
+            with gr.Accordion(label="0a-" + i18n("UVR5人声伴奏分离&去混响去延迟工具")), gr.Row():
+                with gr.Column(scale=3), gr.Row():
+                    uvr5_info = gr.Textbox(label=process_info(process_name_uvr5, "info"))
+                open_uvr5 = gr.Button(
+                    value=process_info(process_name_uvr5, "open"),
+                    variant="primary",
+                    visible=True,
+                )
+                close_uvr5 = gr.Button(
+                    value=process_info(process_name_uvr5, "close"),
+                    variant="primary",
+                    visible=False,
+                )
 
-            with gr.Accordion(label="0b-" + i18n("语音切分工具")):
-                with gr.Row():
-                    with gr.Column(scale=3):
-                        with gr.Row():
-                            slice_inp_path = gr.Textbox(label=i18n("音频自动切分输入路径，可文件可文件夹"), value="")
-                            slice_opt_root = gr.Textbox(
-                                label=i18n("切分后的子音频的输出根目录"), value="output/slicer_opt"
-                            )
-                        with gr.Row():
-                            threshold = gr.Textbox(
-                                label=i18n("threshold:音量小于这个值视作静音的备选切割点"),
-                                value="-34",
-                            )
-                            min_length = gr.Textbox(
-                                label=i18n("min_length:每段最小多长，如果第一段太短一直和后面段连起来直到超过这个值"),
-                                value="4000",
-                            )
-                            min_interval = gr.Textbox(label=i18n("min_interval:最短切割间隔"), value="300")
-                            hop_size = gr.Textbox(
-                                label=i18n("hop_size:怎么算音量曲线，越小精度越大计算量越高（不是精度越大效果越好）"),
-                                value="10",
-                            )
-                            max_sil_kept = gr.Textbox(label=i18n("max_sil_kept:切完后静音最多留多长"), value="500")
-                        with gr.Row():
-                            _max = gr.Slider(
-                                minimum=0,
-                                maximum=1,
-                                step=0.05,
-                                label=i18n("max:归一化后最大值多少"),
-                                value=0.9,
-                                interactive=True,
-                            )
-                            alpha = gr.Slider(
-                                minimum=0,
-                                maximum=1,
-                                step=0.05,
-                                label=i18n("alpha_mix:混多少比例归一化后音频进来"),
-                                value=0.25,
-                                interactive=True,
-                            )
-                        with gr.Row():
-                            n_process = gr.Slider(
-                                minimum=1,
-                                maximum=n_cpu,
-                                step=1,
-                                label=i18n("切割使用的进程数"),
-                                value=4,
-                                interactive=True,
-                            )
-                            slicer_info = gr.Textbox(label=process_info(process_name_slice, "info"))
-                    open_slicer_button = gr.Button(
-                        value=process_info(process_name_slice, "open"),
-                        variant="primary",
-                        visible=True,
-                    )
-                    close_slicer_button = gr.Button(
-                        value=process_info(process_name_slice, "close"),
-                        variant="primary",
-                        visible=False,
-                    )
+            with gr.Accordion(label="0b-" + i18n("语音切分工具")), gr.Row():
+                with gr.Column(scale=3):
+                    with gr.Row():
+                        slice_inp_path = gr.Textbox(label=i18n("音频自动切分输入路径，可文件可文件夹"), value="")
+                        slice_opt_root = gr.Textbox(label=i18n("切分后的子音频的输出根目录"), value="output/slicer_opt")
+                    with gr.Row():
+                        threshold = gr.Textbox(
+                            label=i18n("threshold:音量小于这个值视作静音的备选切割点"),
+                            value="-34",
+                        )
+                        min_length = gr.Textbox(
+                            label=i18n("min_length:每段最小多长，如果第一段太短一直和后面段连起来直到超过这个值"),
+                            value="4000",
+                        )
+                        min_interval = gr.Textbox(label=i18n("min_interval:最短切割间隔"), value="300")
+                        hop_size = gr.Textbox(
+                            label=i18n("hop_size:怎么算音量曲线，越小精度越大计算量越高（不是精度越大效果越好）"),
+                            value="10",
+                        )
+                        max_sil_kept = gr.Textbox(label=i18n("max_sil_kept:切完后静音最多留多长"), value="500")
+                    with gr.Row():
+                        _max = gr.Slider(
+                            minimum=0,
+                            maximum=1,
+                            step=0.05,
+                            label=i18n("max:归一化后最大值多少"),
+                            value=0.9,
+                            interactive=True,
+                        )
+                        alpha = gr.Slider(
+                            minimum=0,
+                            maximum=1,
+                            step=0.05,
+                            label=i18n("alpha_mix:混多少比例归一化后音频进来"),
+                            value=0.25,
+                            interactive=True,
+                        )
+                    with gr.Row():
+                        n_process = gr.Slider(
+                            minimum=1,
+                            maximum=n_cpu,
+                            step=1,
+                            label=i18n("切割使用的进程数"),
+                            value=4,
+                            interactive=True,
+                        )
+                        slicer_info = gr.Textbox(label=process_info(process_name_slice, "info"))
+                open_slicer_button = gr.Button(
+                    value=process_info(process_name_slice, "open"),
+                    variant="primary",
+                    visible=True,
+                )
+                close_slicer_button = gr.Button(
+                    value=process_info(process_name_slice, "close"),
+                    variant="primary",
+                    visible=False,
+                )
 
             # gr.Markdown(value="0bb-" + i18n("语音降噪工具")+i18n("(不稳定，先别用，可能劣化模型效果！)"))
             with gr.Row(visible=False):
@@ -1506,14 +1472,13 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
 
             with gr.Accordion(label="0d-" + i18n("语音文本校对标注工具")):
                 with gr.Row():
-                    with gr.Column(scale=3):
-                        with gr.Row():
-                            path_list = gr.Textbox(
-                                label=i18n("标注文件路径 (含文件后缀 *.list)"),
-                                value="D:\\RVC1006\\GPT-SoVITS\\raw\\xxx.list",
-                                interactive=True,
-                            )
-                            label_info = gr.Textbox(label=process_info(process_name_subfix, "info"))
+                    with gr.Column(scale=3), gr.Row():
+                        path_list = gr.Textbox(
+                            label=i18n("标注文件路径 (含文件后缀 *.list)"),
+                            value="D:\\RVC1006\\GPT-SoVITS\\raw\\xxx.list",
+                            interactive=True,
+                        )
+                        label_info = gr.Textbox(label=process_info(process_name_subfix, "info"))
                     open_label = gr.Button(
                         value=process_info(process_name_subfix, "open"),
                         variant="primary",
@@ -1531,182 +1496,171 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                 close_uvr5.click(change_uvr5, [], [uvr5_info, open_uvr5, close_uvr5])
 
         with gr.TabItem(i18n("1-GPT-SoVITS-TTS")):
-            with gr.Accordion(i18n("微调模型信息")):
-                with gr.Row():
-                    with gr.Row(equal_height=True):
-                        exp_name = gr.Textbox(
-                            label=i18n("*实验/模型名"),
-                            value="xxx",
-                            interactive=True,
-                            scale=3,
-                        )
-                        gpu_info_box = gr.Textbox(
-                            label=i18n("显卡信息"),
-                            value=gpu_info,
-                            visible=True,
-                            interactive=False,
-                            scale=5,
-                        )
-                        version_checkbox = gr.Radio(
-                            label=i18n("训练模型的版本"),
-                            value=version,
-                            choices=["v2", "v2Pro", "v2ProPlus", "v4"],
-                            scale=5,
-                        )
-            with gr.Accordion(label=i18n("预训练模型路径"), open=False):
-                with gr.Row():
-                    with gr.Row(equal_height=True):
-                        pretrained_s1 = gr.Textbox(
-                            label=i18n("预训练GPT模型路径"),
-                            value=pretrained_gpt_name[version],
-                            interactive=True,
-                            lines=1,
-                            max_lines=1,
-                            scale=3,
-                        )
-                        pretrained_s2G = gr.Textbox(
-                            label=i18n("预训练SoVITS-G模型路径"),
-                            value=pretrained_sovits_name[version],
-                            interactive=True,
-                            lines=1,
-                            max_lines=1,
-                            scale=5,
-                        )
-                        pretrained_s2D = gr.Textbox(
-                            label=i18n("预训练SoVITS-D模型路径"),
-                            value=pretrained_sovits_name[version].replace("s2G", "s2D")
-                            if version not in v3v4set
-                            else "",
-                            visible=version not in v3v4set,
-                            interactive=True,
-                            lines=1,
-                            max_lines=1,
-                            scale=5,
-                        )
+            with gr.Accordion(i18n("微调模型信息")), gr.Row(), gr.Row(equal_height=True):
+                exp_name = gr.Textbox(
+                    label=i18n("*实验/模型名"),
+                    value="xxx",
+                    interactive=True,
+                    scale=3,
+                )
+                gpu_info_box = gr.Textbox(
+                    label=i18n("显卡信息"),
+                    value=gpu_info,
+                    visible=True,
+                    interactive=False,
+                    scale=5,
+                )
+                version_checkbox = gr.Radio(
+                    label=i18n("训练模型的版本"),
+                    value=version,
+                    choices=["v2", "v2Pro", "v2ProPlus", "v4"],
+                    scale=5,
+                )
+            with gr.Accordion(label=i18n("预训练模型路径"), open=False), gr.Row(), gr.Row(equal_height=True):
+                pretrained_s1 = gr.Textbox(
+                    label=i18n("预训练GPT模型路径"),
+                    value=pretrained_gpt_name[version],
+                    interactive=True,
+                    lines=1,
+                    max_lines=1,
+                    scale=3,
+                )
+                pretrained_s2G = gr.Textbox(
+                    label=i18n("预训练SoVITS-G模型路径"),
+                    value=pretrained_sovits_name[version],
+                    interactive=True,
+                    lines=1,
+                    max_lines=1,
+                    scale=5,
+                )
+                pretrained_s2D = gr.Textbox(
+                    label=i18n("预训练SoVITS-D模型路径"),
+                    value=pretrained_sovits_name[version].replace("s2G", "s2D") if version not in v3v4set else "",
+                    visible=version not in v3v4set,
+                    interactive=True,
+                    lines=1,
+                    max_lines=1,
+                    scale=5,
+                )
 
             with gr.TabItem("1A-" + i18n("训练集格式化工具")):
-                with gr.Accordion(label=i18n("输出logs/实验名目录下应有23456开头的文件和文件夹")):
+                with gr.Accordion(label=i18n("输出logs/实验名目录下应有23456开头的文件和文件夹")), gr.Row():
                     with gr.Row():
-                        with gr.Row():
-                            inp_text = gr.Textbox(
-                                label=i18n("*文本标注文件"),
-                                value=r"D:\RVC1006\GPT-SoVITS\raw\xxx.list",
-                                interactive=True,
-                                scale=10,
-                            )
-                        with gr.Row():
-                            inp_wav_dir = gr.Textbox(
-                                label=i18n("*训练集音频文件目录"),
-                                # value=r"D:\RVC1006\GPT-SoVITS\raw\xxx",
-                                interactive=True,
-                                placeholder=i18n(
-                                    "填切割后音频所在目录！读取的音频文件完整路径=该目录-拼接-list文件里波形对应的文件名（不是全路径）。如果留空则使用.list文件里的绝对全路径。"
-                                ),
-                                scale=10,
-                            )
+                        inp_text = gr.Textbox(
+                            label=i18n("*文本标注文件"),
+                            value=r"D:\RVC1006\GPT-SoVITS\raw\xxx.list",
+                            interactive=True,
+                            scale=10,
+                        )
+                    with gr.Row():
+                        inp_wav_dir = gr.Textbox(
+                            label=i18n("*训练集音频文件目录"),
+                            # value=r"D:\RVC1006\GPT-SoVITS\raw\xxx",
+                            interactive=True,
+                            placeholder=i18n(
+                                "填切割后音频所在目录！读取的音频文件完整路径=该目录-拼接-list文件里波形对应的文件名（不是全路径）。如果留空则使用.list文件里的绝对全路径。"
+                            ),
+                            scale=10,
+                        )
 
-                with gr.Accordion(label="1Aa-" + process_name_1a):
+                with gr.Accordion(label="1Aa-" + process_name_1a), gr.Row():
                     with gr.Row():
-                        with gr.Row():
-                            gpu_numbers1a = gr.Textbox(
-                                label=i18n("GPU卡号以-分割，每个卡号一个进程"),
-                                value="%s-%s" % (gpus, gpus),
-                                interactive=True,
-                            )
-                        with gr.Row():
-                            bert_pretrained_dir = gr.Textbox(
-                                label=i18n("预训练中文BERT模型路径"),
-                                value="GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large",
-                                interactive=False,
-                                lines=2,
-                            )
-                        with gr.Row():
-                            button1a_open = gr.Button(
-                                value=process_info(process_name_1a, "open"),
-                                variant="primary",
-                                visible=True,
-                            )
-                            button1a_close = gr.Button(
-                                value=process_info(process_name_1a, "close"),
-                                variant="primary",
-                                visible=False,
-                            )
-                        with gr.Row():
-                            info1a = gr.Textbox(label=process_info(process_name_1a, "info"))
+                        gpu_numbers1a = gr.Textbox(
+                            label=i18n("GPU卡号以-分割，每个卡号一个进程"),
+                            value=f"{gpus}-{gpus}",
+                            interactive=True,
+                        )
+                    with gr.Row():
+                        bert_pretrained_dir = gr.Textbox(
+                            label=i18n("预训练中文BERT模型路径"),
+                            value="GPT_SoVITS/pretrained_models/chinese-roberta-wwm-ext-large",
+                            interactive=False,
+                            lines=2,
+                        )
+                    with gr.Row():
+                        button1a_open = gr.Button(
+                            value=process_info(process_name_1a, "open"),
+                            variant="primary",
+                            visible=True,
+                        )
+                        button1a_close = gr.Button(
+                            value=process_info(process_name_1a, "close"),
+                            variant="primary",
+                            visible=False,
+                        )
+                    with gr.Row():
+                        info1a = gr.Textbox(label=process_info(process_name_1a, "info"))
 
-                with gr.Accordion(label="1Ab-" + process_name_1b):
+                with gr.Accordion(label="1Ab-" + process_name_1b), gr.Row():
                     with gr.Row():
-                        with gr.Row():
-                            gpu_numbers1Ba = gr.Textbox(
-                                label=i18n("GPU卡号以-分割，每个卡号一个进程"),
-                                value="%s-%s" % (gpus, gpus),
-                                interactive=True,
-                            )
-                        with gr.Row():
-                            cnhubert_base_dir = gr.Textbox(
-                                label=i18n("预训练SSL模型路径"),
-                                value="GPT_SoVITS/pretrained_models/chinese-hubert-base",
-                                interactive=False,
-                                lines=2,
-                            )
-                        with gr.Row():
-                            button1b_open = gr.Button(
-                                value=process_info(process_name_1b, "open"),
-                                variant="primary",
-                                visible=True,
-                            )
-                            button1b_close = gr.Button(
-                                value=process_info(process_name_1b, "close"),
-                                variant="primary",
-                                visible=False,
-                            )
-                        with gr.Row():
-                            info1b = gr.Textbox(label=process_info(process_name_1b, "info"))
+                        gpu_numbers1Ba = gr.Textbox(
+                            label=i18n("GPU卡号以-分割，每个卡号一个进程"),
+                            value=f"{gpus}-{gpus}",
+                            interactive=True,
+                        )
+                    with gr.Row():
+                        cnhubert_base_dir = gr.Textbox(
+                            label=i18n("预训练SSL模型路径"),
+                            value="GPT_SoVITS/pretrained_models/chinese-hubert-base",
+                            interactive=False,
+                            lines=2,
+                        )
+                    with gr.Row():
+                        button1b_open = gr.Button(
+                            value=process_info(process_name_1b, "open"),
+                            variant="primary",
+                            visible=True,
+                        )
+                        button1b_close = gr.Button(
+                            value=process_info(process_name_1b, "close"),
+                            variant="primary",
+                            visible=False,
+                        )
+                    with gr.Row():
+                        info1b = gr.Textbox(label=process_info(process_name_1b, "info"))
 
-                with gr.Accordion(label="1Ac-" + process_name_1c):
+                with gr.Accordion(label="1Ac-" + process_name_1c), gr.Row():
                     with gr.Row():
-                        with gr.Row():
-                            gpu_numbers1c = gr.Textbox(
-                                label=i18n("GPU卡号以-分割，每个卡号一个进程"),
-                                value="%s-%s" % (gpus, gpus),
-                                interactive=True,
-                            )
-                        with gr.Row():
-                            pretrained_s2G_ = gr.Textbox(
-                                label=i18n("预训练SoVITS-G模型路径"),
-                                value=pretrained_sovits_name[version],
-                                interactive=False,
-                                lines=2,
-                            )
-                        with gr.Row():
-                            button1c_open = gr.Button(
-                                value=process_info(process_name_1c, "open"),
-                                variant="primary",
-                                visible=True,
-                            )
-                            button1c_close = gr.Button(
-                                value=process_info(process_name_1c, "close"),
-                                variant="primary",
-                                visible=False,
-                            )
-                        with gr.Row():
-                            info1c = gr.Textbox(label=process_info(process_name_1c, "info"))
+                        gpu_numbers1c = gr.Textbox(
+                            label=i18n("GPU卡号以-分割，每个卡号一个进程"),
+                            value=f"{gpus}-{gpus}",
+                            interactive=True,
+                        )
+                    with gr.Row():
+                        pretrained_s2G_ = gr.Textbox(
+                            label=i18n("预训练SoVITS-G模型路径"),
+                            value=pretrained_sovits_name[version],
+                            interactive=False,
+                            lines=2,
+                        )
+                    with gr.Row():
+                        button1c_open = gr.Button(
+                            value=process_info(process_name_1c, "open"),
+                            variant="primary",
+                            visible=True,
+                        )
+                        button1c_close = gr.Button(
+                            value=process_info(process_name_1c, "close"),
+                            variant="primary",
+                            visible=False,
+                        )
+                    with gr.Row():
+                        info1c = gr.Textbox(label=process_info(process_name_1c, "info"))
 
-                with gr.Accordion(label="1Aabc-" + process_name_1abc):
+                with gr.Accordion(label="1Aabc-" + process_name_1abc), gr.Row():
                     with gr.Row():
-                        with gr.Row():
-                            button1abc_open = gr.Button(
-                                value=process_info(process_name_1abc, "open"),
-                                variant="primary",
-                                visible=True,
-                            )
-                            button1abc_close = gr.Button(
-                                value=process_info(process_name_1abc, "close"),
-                                variant="primary",
-                                visible=False,
-                            )
-                        with gr.Row():
-                            info1abc = gr.Textbox(label=process_info(process_name_1abc, "info"))
+                        button1abc_open = gr.Button(
+                            value=process_info(process_name_1abc, "open"),
+                            variant="primary",
+                            visible=True,
+                        )
+                        button1abc_close = gr.Button(
+                            value=process_info(process_name_1abc, "close"),
+                            variant="primary",
+                            visible=False,
+                        )
+                    with gr.Row():
+                        info1abc = gr.Textbox(label=process_info(process_name_1abc, "info"))
 
             pretrained_s2G.change(sync, [pretrained_s2G], [pretrained_s2G_])
             open_asr_button.click(
@@ -1857,7 +1811,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             with gr.Row():
                                 gpu_numbers1Ba = gr.Textbox(
                                     label=i18n("GPU卡号以-分割，每个卡号一个进程"),
-                                    value="%s" % (gpus),
+                                    value=f"{gpus}",
                                     interactive=True,
                                 )
                     with gr.Row():
@@ -1926,7 +1880,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                             with gr.Row():
                                 gpu_numbers1Bb = gr.Textbox(
                                     label=i18n("GPU卡号以-分割，每个卡号一个进程"),
-                                    value="%s" % (gpus),
+                                    value=f"{gpus}",
                                     interactive=True,
                                 )
                     with gr.Row():
@@ -1954,26 +1908,22 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     )
                 )
                 with gr.Row():
-                    with gr.Column(scale=2):
-                        with gr.Row():
-                            GPT_dropdown = gr.Dropdown(
-                                label=i18n("GPT模型列表"),
-                                choices=GPT_names,
-                                value=GPT_names[-1],
-                                interactive=True,
-                            )
-                            SoVITS_dropdown = gr.Dropdown(
-                                label=i18n("SoVITS模型列表"),
-                                choices=SoVITS_names,
-                                value=SoVITS_names[0],
-                                interactive=True,
-                            )
-                    with gr.Column(scale=2):
-                        with gr.Row():
-                            gpu_number_1C = gr.Textbox(
-                                label=i18n("GPU卡号,只能填1个整数"), value=gpus, interactive=True
-                            )
-                            refresh_button = gr.Button(i18n("刷新模型路径"), variant="primary")
+                    with gr.Column(scale=2), gr.Row():
+                        GPT_dropdown = gr.Dropdown(
+                            label=i18n("GPT模型列表"),
+                            choices=GPT_names,
+                            value=GPT_names[-1],
+                            interactive=True,
+                        )
+                        SoVITS_dropdown = gr.Dropdown(
+                            label=i18n("SoVITS模型列表"),
+                            choices=SoVITS_names,
+                            value=SoVITS_names[0],
+                            interactive=True,
+                        )
+                    with gr.Column(scale=2), gr.Row():
+                        gpu_number_1C = gr.Textbox(label=i18n("GPU卡号,只能填1个整数"), value=gpus, interactive=True)
+                        refresh_button = gr.Button(i18n("刷新模型路径"), variant="primary")
                     refresh_button.click(fn=change_choices, inputs=[], outputs=[SoVITS_dropdown, GPT_dropdown])
                 with gr.Row(equal_height=True):
                     with gr.Row():

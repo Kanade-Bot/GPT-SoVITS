@@ -39,6 +39,7 @@ activate_portable_runtime(change_cwd=True)
 
 import argparse
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -57,7 +58,7 @@ import websockets
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
-sys.path.append("%s/GPT_SoVITS" % (now_dir))
+sys.path.append(f"{now_dir}/GPT_SoVITS")
 
 from GPT_SoVITS.TTS_infer_pack.text_segmentation_method import (
     get_method_names as get_cut_method_names,
@@ -253,7 +254,7 @@ class WsNode:
     def _connect(self):
         headers = []
         if self.args.token:
-            headers.append(("Authorization", "Bearer %s" % self.args.token))
+            headers.append(("Authorization", f"Bearer {self.args.token}"))
         # websockets>=14 统一 asyncio API：headers 参数名为 additional_headers
         # （12.x legacy 会把未知 kwargs 静默转发到 loop.create_connection()，
         #  错误延迟到 await 才抛——已在 pyproject.toml 锁定 >=14）
@@ -321,10 +322,8 @@ class WsNode:
         log.info("收到 %s，准备下线", reason)
         ws = self._ws
         if ws is not None:
-            try:
+            with contextlib.suppress(Exception):
                 await asyncio.wait_for(self._send_json(ws, "node.bye", payload={"reason": reason}), timeout=3)
-            except Exception:
-                pass
         if self._main_task is not None:
             self._main_task.cancel()
 
@@ -333,7 +332,7 @@ class WsNode:
         raw = await asyncio.wait_for(ws.recv(), timeout=5)
         msg = json.loads(raw if isinstance(raw, str) else raw.decode("utf-8"))
         if msg.get("type") != "gateway.welcome":
-            raise ConnectionError("注册失败：期望 gateway.welcome，收到 %r" % msg.get("type"))
+            raise ConnectionError("注册失败：期望 gateway.welcome，收到 {!r}".format(msg.get("type")))
         p = msg.get("payload") or {}
         log.info(
             "注册成功 session=%s 心跳 %ss/%ss",
@@ -352,7 +351,7 @@ class WsNode:
             try:
                 msg = json.loads(raw)
             except json.JSONDecodeError as e:
-                await self._send_error(ws, "tts.error", None, 1002, "bad json: %s" % e)
+                await self._send_error(ws, "tts.error", None, 1002, f"bad json: {e}")
                 continue
             mtype = msg.get("type")
             rid = msg.get("id")
@@ -361,19 +360,19 @@ class WsNode:
             elif mtype == "tts.cancel":
                 await self._on_cancel(ws, rid)
             else:
-                await self._send_error(ws, "tts.error", rid, 1003, "unknown type: %r" % mtype)
+                await self._send_error(ws, "tts.error", rid, 1003, f"unknown type: {mtype!r}")
 
     # ------------------------------------------------------------------ #
     # 请求受理：校验 → accept / reject
     # ------------------------------------------------------------------ #
     def _check_path(self, path: str, what: str) -> str:
         if not isinstance(path, str) or not path:
-            raise ProtocolError(1004, "%s is required" % what)
+            raise ProtocolError(1004, f"{what} is required")
         real = os.path.realpath(path)
         if not os.path.isfile(real):
-            raise ProtocolError(2001, "%s not found: %s" % (what, path))
+            raise ProtocolError(2001, f"{what} not found: {path}")
         if self.allow_roots and not any(real == r or real.startswith(r + os.sep) for r in self.allow_roots):
-            raise ProtocolError(2001, "%s outside allowed roots: %s" % (what, path))
+            raise ProtocolError(2001, f"{what} outside allowed roots: {path}")
         return real
 
     def _validate(self, rid, p: dict) -> tuple[dict, int]:
@@ -385,17 +384,17 @@ class WsNode:
         if not isinstance(text, str) or not text.strip():
             raise ProtocolError(2008, "text is required")
         if len(text) > self.args.max_text_chars:
-            raise ProtocolError(2003, "text too long (%d > %d)" % (len(text), self.args.max_text_chars))
+            raise ProtocolError(2003, f"text too long ({len(text)} > {self.args.max_text_chars})")
 
         for key in ("text_lang", "prompt_lang"):
             v = p.get(key)
             if not isinstance(v, str) or not v:
-                raise ProtocolError(1004, "%s is required" % key)
+                raise ProtocolError(1004, f"{key} is required")
             if v != v.lower():
                 # 协议 §5.1：语言代码一律小写，大写直接拒绝（不静默规范化）
-                raise ProtocolError(1004, "%s must be lowercase (got %r)" % (key, v))
+                raise ProtocolError(1004, f"{key} must be lowercase (got {v!r})")
             if v not in self.languages:
-                raise ProtocolError(2002, "%s %r not supported" % (key, v))
+                raise ProtocolError(2002, f"{key} {v!r} not supported")
 
         ref_real = self._check_path(p.get("ref_audio_path"), "ref_audio_path")
         aux = p.get("aux_ref_audio_paths") or []
@@ -405,11 +404,11 @@ class WsNode:
 
         media_type = p.get("media_type", "wav")
         if media_type not in MEDIA_TYPES:
-            raise ProtocolError(1004, "media_type %r not supported" % media_type)
+            raise ProtocolError(1004, f"media_type {media_type!r} not supported")
 
         cut = p.get("text_split_method", "cut5")
         if cut not in self.cut_methods:
-            raise ProtocolError(1004, "text_split_method %r not supported" % cut)
+            raise ProtocolError(1004, f"text_split_method {cut!r} not supported")
 
         raw_level = p.get("streaming_mode", False)
         if raw_level is True:
@@ -438,7 +437,7 @@ class WsNode:
                         api_mode=True,
                     )
                 except (TypeError, ValueError) as e:
-                    raise ProtocolError(2005, "gpt_streaming combo invalid: %s" % e)
+                    raise ProtocolError(2005, f"gpt_streaming combo invalid: {e}")
 
         # streaming_mode → 内部三开关（与 api_v2.tts_handle 完全一致）
         streaming = return_fragment = fixed_length_chunk = False
@@ -527,7 +526,7 @@ class WsNode:
             await self._send_json(ws, "tts.cancel.ack", rid)
             return
         # 队列里未开始的：打标记，worker 取出时直接跳过
-        for qjob in list(self.queue._queue):  # noqa: SLF001
+        for qjob in list(self.queue._queue):
             if qjob.rid == rid:
                 qjob.cancel = True
                 log.info("[ %s ] 取消（排队中）", rid)
@@ -571,14 +570,12 @@ class WsNode:
                 self._remember_done(job.rid)
                 ws = self._ws
                 if ws is not None:
-                    try:
+                    with contextlib.suppress(Exception):
                         await self._send_json(
                             ws,
                             "node.status",
                             payload={"state": "idle", "queue_len": self.queue.qsize()},
                         )
-                    except Exception:
-                        pass
 
     def _remember_done(self, rid: str):
         self.done_ids.append(rid)
@@ -591,15 +588,11 @@ class WsNode:
 
     async def _close_gen(self, loop, gen):
         def _close():
-            try:
+            with contextlib.suppress(Exception):
                 gen.close()
-            except Exception:
-                pass
 
-        try:
+        with contextlib.suppress(Exception):
             await asyncio.shield(loop.run_in_executor(None, _close))
-        except Exception:
-            pass
 
     async def _track(
         self,
@@ -819,16 +812,12 @@ class WsNode:
             raise
         except ProtocolError as e:
             log.warning("[ %s ] 失败 %d: %s", rid, e.code, e.message)
-            try:
+            with contextlib.suppress(Exception):
                 await self._send_error(ws, "tts.error", rid, e.code, e.message)
-            except Exception:
-                pass
         except Exception as e:
             log.exception("[ %s ] 推理异常", rid)
-            try:
-                await self._send_error(ws, "tts.error", rid, 2004, "%s: %s" % (type(e).__name__, e))
-            except Exception:
-                pass
+            with contextlib.suppress(Exception):
+                await self._send_error(ws, "tts.error", rid, 2004, f"{type(e).__name__}: {e}")
         finally:
             if gen is not None:
                 await self._close_gen(loop, gen)

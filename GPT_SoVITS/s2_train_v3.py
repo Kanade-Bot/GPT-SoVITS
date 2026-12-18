@@ -196,7 +196,7 @@ def _run(rank, n_gpus, hps, use_ddp):
         #     logger.info("loaded D")
         # _, _, _, epoch_str = utils.load_checkpoint(utils.latest_checkpoint_path(hps.model_dir, "G_*.pth"), net_g, optim_g,load_opt=0)
         _, _, _, epoch_str = utils.load_checkpoint(
-            utils.latest_checkpoint_path("%s/logs_s2_%s" % (hps.data.exp_dir, hps.model.version), "G_*.pth"),
+            utils.latest_checkpoint_path(f"{hps.data.exp_dir}/logs_s2_{hps.model.version}", "G_*.pth"),
             net_g,
             optim_g,
         )
@@ -204,7 +204,7 @@ def _run(rank, n_gpus, hps, use_ddp):
         global_step = (epoch_str - 1) * len(train_loader)
         # epoch_str = 1
         # global_step = 0
-    except:  # 如果首次不能加载，加载pretrain
+    except Exception:  # 如果首次不能加载，加载pretrain
         # traceback.print_exc()
         epoch_str = 1
         global_step = 0
@@ -214,10 +214,10 @@ def _run(rank, n_gpus, hps, use_ddp):
             and os.path.exists(hps.train.pretrained_s2G)
         ):
             if rank == 0:
-                logger.info("loaded pretrained %s" % hps.train.pretrained_s2G)
+                logger.info(f"loaded pretrained {hps.train.pretrained_s2G}")
             model_g = net_g.module if hasattr(net_g, "module") else net_g
             print(
-                "loaded pretrained %s" % hps.train.pretrained_s2G,
+                f"loaded pretrained {hps.train.pretrained_s2G}",
                 model_g.load_state_dict(
                     torch.load(hps.train.pretrained_s2G, map_location="cpu", weights_only=False)["weight"],
                     strict=False,
@@ -248,7 +248,7 @@ def _run(rank, n_gpus, hps, use_ddp):
     scaler = GradScaler(enabled=hps.train.fp16_run)
 
     net_d = optim_d = scheduler_d = None
-    print("start training from epoch %s" % epoch_str)
+    print(f"start training from epoch {epoch_str}")
     for epoch in range(epoch_str, hps.train.epochs + 1):
         if rank == 0:
             train_and_evaluate(
@@ -294,12 +294,12 @@ def train_and_evaluate(
     logger,
     writers,
 ):
-    net_g, net_d = nets
-    optim_g, optim_d = optims
+    net_g, _net_d = nets
+    optim_g, _optim_d = optims
     # scheduler_g, scheduler_d = schedulers
-    train_loader, eval_loader = loaders
+    train_loader, _eval_loader = loaders
     if writers is not None:
-        writer, writer_eval = writers
+        writer, _writer_eval = writers
 
     train_loader.batch_sampler.set_epoch(epoch)
     global global_step
@@ -372,27 +372,26 @@ def train_and_evaluate(
         scaler.step(optim_g)
         scaler.update()
 
-        if rank == 0:
-            if global_step % hps.train.log_interval == 0:
-                lr = optim_g.param_groups[0]["lr"]
-                # losses = [commit_loss,cfm_loss,mel_loss,loss_disc, loss_gen, loss_fm, loss_mel, loss_kl]
-                losses = [cfm_loss]
-                logger.info(f"Train Epoch: {epoch} [{100.0 * batch_idx / len(train_loader):.0f}%]")
-                logger.info([x.item() for x in losses] + [global_step, lr])
+        if rank == 0 and global_step % hps.train.log_interval == 0:
+            lr = optim_g.param_groups[0]["lr"]
+            # losses = [commit_loss,cfm_loss,mel_loss,loss_disc, loss_gen, loss_fm, loss_mel, loss_kl]
+            losses = [cfm_loss]
+            logger.info(f"Train Epoch: {epoch} [{100.0 * batch_idx / len(train_loader):.0f}%]")
+            logger.info([x.item() for x in losses] + [global_step, lr])
 
-                scalar_dict = {"loss/g/total": loss_gen_all, "learning_rate": lr, "grad_norm_g": grad_norm_g}
-                # image_dict = {
-                #     "slice/mel_org": utils.plot_spectrogram_to_numpy(y_mel[0].data.cpu().numpy()),
-                #     "slice/mel_gen": utils.plot_spectrogram_to_numpy(y_hat_mel[0].data.cpu().numpy()),
-                #     "all/mel": utils.plot_spectrogram_to_numpy(mel[0].data.cpu().numpy()),
-                #     "all/stats_ssl": utils.plot_spectrogram_to_numpy(stats_ssl[0].data.cpu().numpy()),
-                # }
-                utils.summarize(
-                    writer=writer,
-                    global_step=global_step,
-                    # images=image_dict,
-                    scalars=scalar_dict,
-                )
+            scalar_dict = {"loss/g/total": loss_gen_all, "learning_rate": lr, "grad_norm_g": grad_norm_g}
+            # image_dict = {
+            #     "slice/mel_org": utils.plot_spectrogram_to_numpy(y_mel[0].data.cpu().numpy()),
+            #     "slice/mel_gen": utils.plot_spectrogram_to_numpy(y_hat_mel[0].data.cpu().numpy()),
+            #     "all/mel": utils.plot_spectrogram_to_numpy(mel[0].data.cpu().numpy()),
+            #     "all/stats_ssl": utils.plot_spectrogram_to_numpy(stats_ssl[0].data.cpu().numpy()),
+            # }
+            utils.summarize(
+                writer=writer,
+                global_step=global_step,
+                # images=image_dict,
+                scalars=scalar_dict,
+            )
 
             # if global_step % hps.train.eval_interval == 0:
             #     # evaluate(hps, net_g, eval_loader, writer_eval)
@@ -411,7 +410,7 @@ def train_and_evaluate(
                 hps.train.learning_rate,
                 epoch,
                 os.path.join(
-                    "%s/logs_s2_%s" % (hps.data.exp_dir, hps.model.version),
+                    f"{hps.data.exp_dir}/logs_s2_{hps.model.version}",
                     f"G_{global_step}.pth",
                 ),
             )
@@ -431,7 +430,7 @@ def train_and_evaluate(
                 hps.train.learning_rate,
                 epoch,
                 os.path.join(
-                    "%s/logs_s2_%s" % (hps.data.exp_dir, hps.model.version),
+                    f"{hps.data.exp_dir}/logs_s2_{hps.model.version}",
                     f"G_{233333333333}.pth",
                 ),
             )
@@ -449,20 +448,14 @@ def train_and_evaluate(
                 ckpt = net_g.module.state_dict()
             else:
                 ckpt = net_g.state_dict()
-            logger.info(
-                "saving ckpt %s_e%s:%s"
-                % (
-                    hps.name,
-                    epoch,
-                    savee(
-                        ckpt,
-                        hps.name + "_e%s_s%s" % (epoch, global_step),
-                        epoch,
-                        global_step,
-                        hps,
-                    ),
-                )
+            info = savee(
+                ckpt,
+                hps.name + f"_e{epoch}_s{global_step}",
+                epoch,
+                global_step,
+                hps,
             )
+            logger.info(f"saving ckpt {hps.name}_e{epoch}:{info}")
 
     if rank == 0:
         logger.info(f"====> Epoch: {epoch}")

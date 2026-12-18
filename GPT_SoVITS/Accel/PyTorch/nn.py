@@ -6,12 +6,12 @@ Modified From https://github.com/labmlai/labml/blob/master/helpers/labml_helpers
 from typing import Any
 
 import torch.nn
-from torch.nn import functional as functional
-from torch.nn import utils as utils
-from torch.nn.modules import *  # type: ignore # noqa: F403
-from torch.nn.parameter import (
-    Parameter as Parameter,
-)
+from torch.nn import functional, utils
+from torch.nn.modules import *  # type: ignore
+from torch.nn.parameter import Parameter
+
+# 本模块镜像 torch.nn 的命名空间：使用方 `from .. import nn` 后按 nn.functional / nn.utils / nn.Parameter 引用
+__all__ = ["Parameter", "Tensor", "functional", "utils"]
 
 Tensor = torch.Tensor
 

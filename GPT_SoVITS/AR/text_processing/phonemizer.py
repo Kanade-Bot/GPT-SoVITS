@@ -2,7 +2,6 @@
 # reference: https://github.com/lifeiteng/vall-e
 import itertools
 import re
-from typing import Dict, List
 
 import regex
 from gruut import sentences
@@ -16,7 +15,7 @@ class GruutPhonemizer:
         self._phonemizer = sentences
         self.lang = language
         self.symbol_to_id = SYMBOL_TO_ID
-        self._special_cases_dict: Dict[str] = {
+        self._special_cases_dict: dict[str] = {
             r"\.\.\.": "... ",
             ";": "; ",
             ":": ": ",
@@ -50,14 +49,14 @@ class GruutPhonemizer:
 
     def phonemize(self, text: str, espeak: bool = False) -> str:
         text_to_phonemize: str = self._normalize_punctuation(text)
-        sents: List[Sentence] = list(self._phonemizer(text_to_phonemize, lang="en-us", espeak=espeak))
-        words: List[str] = [self._convert_punctuation(word) for word in itertools.chain(*sents)]
+        sents: list[Sentence] = list(self._phonemizer(text_to_phonemize, lang="en-us", espeak=espeak))
+        words: list[str] = [self._convert_punctuation(word) for word in itertools.chain(*sents)]
         return " ".join(words)
 
     def transform(self, phonemes):
         # convert phonemes to ids
         # dictionary is in symbols.py
-        return [self.symbol_to_id[p] for p in phonemes if p in self.symbol_to_id.keys()]
+        return [self.symbol_to_id[p] for p in phonemes if p in self.symbol_to_id]
 
 
 if __name__ == "__main__":

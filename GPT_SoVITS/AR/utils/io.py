@@ -25,6 +25,5 @@ def write_args(args, path):
         args_file.write("==> Cmd:\n")
         args_file.write(str(sys.argv))
         args_file.write("\n==> args:\n")
-        for k, v in sorted(args_dict.items()):
-            args_file.write("  %s: %s\n" % (str(k), str(v)))
+        args_file.writelines(f"  {k!s}: {v!s}\n" for k, v in sorted(args_dict.items()))
         args_file.close()

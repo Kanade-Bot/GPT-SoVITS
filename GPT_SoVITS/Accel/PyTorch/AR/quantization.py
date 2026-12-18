@@ -1,4 +1,4 @@
-from typing import Optional, cast
+from typing import cast
 
 import torch
 
@@ -15,7 +15,7 @@ def fp8_linear_forward(cls: nn.Linear, input: Tensor):
         if len(input.shape) == 3:
             input_shape = input.shape
 
-            scale_weight: Optional[Tensor] = getattr(cls, "scale_weight", None)
+            scale_weight: Tensor | None = getattr(cls, "scale_weight", None)
             if scale_weight is None:
                 scale_weight = torch.ones((), device=input.device, dtype=torch.float32)
             else:

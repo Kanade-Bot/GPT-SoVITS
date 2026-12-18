@@ -74,7 +74,7 @@ def resolve_fn(mode, steps=32, depth=None):
         elif text.isdigit():
             fn = int(text)
         else:
-            raise ValueError("unknown cache_dit mode %r (expected off|auto|f4|f8|f16)" % (mode,))
+            raise ValueError(f"unknown cache_dit mode {mode!r} (expected off|auto|f4|f8|f16)")
     if depth is not None:
         fn = max(0, min(fn, int(depth) - 1))
     return fn
@@ -107,7 +107,7 @@ class DBCacheConfig:
     def enabled(self) -> bool:
         return self.fn > 0
 
-    def clamped(self, depth: int | None = None) -> "DBCacheConfig":
+    def clamped(self, depth: int | None = None) -> DBCacheConfig:
         if depth is None:
             return self
         return replace(self, fn=max(0, min(int(self.fn), int(depth) - 1)))
@@ -115,15 +115,9 @@ class DBCacheConfig:
     def __str__(self) -> str:  # for logs
         if not self.enabled:
             return "off"
-        return "%s(fn=%d thr=%.3g warmup=%d ds=%d mc=%d mcont=%d macc=%.3g)" % (
-            self.mode,
-            self.fn,
-            self.threshold,
-            self.warmup,
-            self.downsample,
-            self.max_cached,
-            self.max_cont,
-            self.max_accum,
+        return (
+            f"{self.mode}(fn={self.fn} thr={self.threshold:.3g} warmup={self.warmup} "
+            f"ds={self.downsample} mc={self.max_cached} mcont={self.max_cont} macc={self.max_accum:.3g})"
         )
 
 

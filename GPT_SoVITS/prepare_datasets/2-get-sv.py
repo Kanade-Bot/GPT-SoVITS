@@ -35,13 +35,13 @@ def my_save(fea, path):  #####fix issue: torch.save doesn't support chinese path
     dir = os.path.dirname(path)
     name = os.path.basename(path)
     # tmp_path="%s/%s%s.pth"%(dir,ttime(),i_part)
-    tmp_path = "%s%s.pth" % (ttime(), i_part)
+    tmp_path = f"{ttime()}{i_part}.pth"
     torch.save(fea, tmp_path)
-    shutil.move(tmp_path, "%s/%s" % (dir, name))
+    shutil.move(tmp_path, f"{dir}/{name}")
 
 
-sv_cn_dir = "%s/7-sv_cn" % (opt_dir)
-wav32dir = "%s/5-wav32k" % (opt_dir)
+sv_cn_dir = f"{opt_dir}/7-sv_cn"
+wav32dir = f"{opt_dir}/5-wav32k"
 os.makedirs(opt_dir, exist_ok=True)
 os.makedirs(sv_cn_dir, exist_ok=True)
 os.makedirs(wav32dir, exist_ok=True)
@@ -86,10 +86,10 @@ sv = SV(device, is_half)
 
 
 def name2go(wav_name, wav_path):
-    sv_cn_path = "%s/%s.pt" % (sv_cn_dir, wav_name)
+    sv_cn_path = f"{sv_cn_dir}/{wav_name}.pt"
     if os.path.exists(sv_cn_path):
         return
-    wav_path = "%s/%s" % (wav32dir, wav_name)
+    wav_path = f"{wav32dir}/{wav_name}"
     wav32k, sr0 = torchaudio.load(wav_path)
     assert sr0 == 32000
     wav32k = wav32k.to(device)
@@ -106,11 +106,11 @@ for line in lines[int(i_part) :: int(all_parts)]:
         wav_name = clean_path(wav_name)
         if inp_wav_dir != "" and inp_wav_dir != None:
             wav_name = os.path.basename(wav_name)
-            wav_path = "%s/%s" % (inp_wav_dir, wav_name)
+            wav_path = f"{inp_wav_dir}/{wav_name}"
 
         else:
             wav_path = wav_name
             wav_name = os.path.basename(wav_name)
         name2go(wav_name, wav_path)
-    except:
+    except Exception:
         print(line, traceback.format_exc())

@@ -95,7 +95,7 @@ rep_map = {
 
 def replace_punctuation(text):
     # text = text.replace("嗯", "恩").replace("呣", "母")
-    pattern = re.compile("|".join(re.escape(p) for p in rep_map.keys()))
+    pattern = re.compile("|".join(re.escape(p) for p in rep_map))
 
     replaced_text = pattern.sub(lambda x: rep_map[x.group()], text)
 
@@ -163,11 +163,11 @@ def jyuping_to_initials_finals_tones(jyuping_syllables):
     phones = []
     for a, b in zip(initials_finals, tones):
         if b not in [-1, 0]:  ###防止粤语和普通话重合开头加Y，如果是标点，不加。
-            todo = "%s%s" % (a, b)
+            todo = f"{a}{b}"
         else:
             todo = a
         if todo not in punctuation_set:
-            todo = "Y%s" % todo
+            todo = f"Y{todo}"
         phones.append(todo)
 
     # return initials_finals, tones, word2ph

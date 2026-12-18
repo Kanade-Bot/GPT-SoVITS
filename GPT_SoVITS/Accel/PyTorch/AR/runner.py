@@ -5,7 +5,7 @@ import time
 import warnings
 from collections import deque
 from collections.abc import MutableSequence
-from typing import Optional, TypeVar
+from typing import TypeVar
 
 import torch
 
@@ -65,7 +65,7 @@ class ModelRunner:
         self.graph_enabled = use_cuda_graph
 
         self.waiting_bind: deque[T2SSession] = waiting_bind
-        self.slot_sessions: list[Optional[T2SSession]] = [None] * decoder.max_batch_size
+        self.slot_sessions: list[T2SSession | None] = [None] * decoder.max_batch_size
         self.session_slots: dict[int, list[int]] = {}
         self.bound_sessions: list[T2SSession] = []
         self.sampler = sample_naive()
@@ -100,7 +100,7 @@ class ModelRunner:
 
         self.extra_buffers = extra_buffer_factory(self.max_batch_size, decoder)
 
-        self.pool: Optional[torch.cuda._POOL_HANDLE] = None
+        self.pool: torch.cuda._POOL_HANDLE | None = None
 
         target_batch_sizes = self._target_batch_sizes()
         self.target_bsz = sorted(set(target_batch_sizes))
@@ -205,7 +205,7 @@ class ModelRunner:
             else:
                 break
 
-    def _assign_slots(self, bsz: int) -> Optional[list[int]]:
+    def _assign_slots(self, bsz: int) -> list[int] | None:
         indices = [i for i, s in enumerate(self.slot_sessions) if s is None]
         if len(indices) < bsz:
             return None

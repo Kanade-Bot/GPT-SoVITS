@@ -24,7 +24,7 @@ from export_torch_script import (
     spectrogram_torch,
 )
 from f5_tts.model.backbones.dit import DiT
-from inference_webui import get_phones_and_bert, get_spepc, norm_spec, resample, ssl_model
+from inference_webui import get_phones_and_bert, get_spepc, resample, ssl_model
 from librosa.filters import mel as librosa_mel_fn
 from module import commons
 from module.mel_processing import mel_spectrogram_torch
@@ -118,12 +118,12 @@ class ExportDitEmbed(torch.nn.Module):
 
     def forward(
         self,
-        x0: torch.Tensor,  # nosied input audio  # noqa: F722
-        cond0: torch.Tensor,  # masked cond audio  # noqa: F722
+        x0: torch.Tensor,  # nosied input audio
+        cond0: torch.Tensor,  # masked cond audio
         x_lens: torch.Tensor,
-        time: torch.Tensor,  # time step  # noqa: F821 F722
+        time: torch.Tensor,  # time step
         dt_base_bootstrap: torch.Tensor,
-        text0: torch.Tensor,  # noqa: F722#####condition feature
+        text0: torch.Tensor,  #####condition feature
     ):
         x = x0.transpose(2, 1)
         cond = cond0.transpose(2, 1)
@@ -150,12 +150,12 @@ class ExportDiT(torch.nn.Module):
 
     def forward(  # x, prompt_x, x_lens, t, style,cond
         self,  # d is channel,n is T
-        x0: torch.Tensor,  # nosied input audio  # noqa: F722
-        cond0: torch.Tensor,  # masked cond audio  # noqa: F722
+        x0: torch.Tensor,  # nosied input audio
+        cond0: torch.Tensor,  # masked cond audio
         x_lens: torch.Tensor,
-        time: torch.Tensor,  # time step  # noqa: F821 F722
+        time: torch.Tensor,  # time step
         dt_base_bootstrap: torch.Tensor,
-        text0: torch.Tensor,  # noqa: F722#####condition feature
+        text0: torch.Tensor,  #####condition feature
     ):
         x, t, mask, rope = self.embed(x0, cond0, x_lens, time, dt_base_bootstrap, text0)
         output = self.blocks(x, t, mask, rope)
@@ -508,7 +508,7 @@ def init_bigvgan():
     from BigVGAN import bigvgan
 
     bigvgan_model = bigvgan.BigVGAN.from_pretrained(
-        "%s/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x" % (now_dir,),
+        f"{now_dir}/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x",
     )
     # remove weight norm in the model and set to eval mode
     bigvgan_model.remove_weight_norm()
@@ -520,7 +520,7 @@ def init_bigvgan():
 
 
 def init_hifigan():
-    global hifigan_model, bigvgan_model
+    global hifigan_model
     hifigan_model = Generator(
         initial_channel=100,
         resblock="1",
@@ -535,7 +535,7 @@ def init_hifigan():
     hifigan_model.eval()
     hifigan_model.remove_weight_norm()
     state_dict_g = torch.load(
-        "%s/GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth" % (now_dir,),
+        f"{now_dir}/GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth",
         map_location="cpu",
     )
     print("loading vocoder", hifigan_model.load_state_dict(state_dict_g))
@@ -590,7 +590,7 @@ def get_sovits_weights(sovits_path):
     path_sovits_v3 = "GPT_SoVITS/pretrained_models/s2Gv3.pth"
     is_exist_s2gv3 = os.path.exists(path_sovits_v3)
 
-    version, model_version, if_lora_v3 = get_sovits_version_from_path_fast(sovits_path)
+    _version, model_version, if_lora_v3 = get_sovits_version_from_path_fast(sovits_path)
     if if_lora_v3 == True and is_exist_s2gv3 == False:
         logger.info("SoVITS V3 底模缺失，无法加载相应 LoRA 权重")
 
@@ -766,8 +766,8 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
     # phones1, bert1, norm_text1 = get_phones_and_bert(
     #     "你这老坏蛋，我找了你这么久，真没想到在这里找到你。他说。", "all_zh", "v3"
     # )
-    phones1, bert1, norm_text1 = get_phones_and_bert(ref_wav_text, "auto", "v3")
-    phones2, bert2, norm_text2 = get_phones_and_bert(
+    phones1, bert1, _norm_text1 = get_phones_and_bert(ref_wav_text, "auto", "v3")
+    phones2, bert2, _norm_text2 = get_phones_and_bert(
         "这是一个简单的示例，真没想到这么简单就完成了。The King and His Stories.Once there was a king. He likes to write stories, but his stories were not good. As people were afraid of him, they all said his stories were good.After reading them, the writer at once turned to the soldiers and said: Take me back to prison, please.",
         "auto",
         "v3",
@@ -940,124 +940,6 @@ from datetime import datetime
 
 def test_export(
     todo_text,
-    gpt_sovits_v3_half,
-    cfm,
-    bigvgan,
-    output,
-):
-    # hps = sovits.hps
-    ref_wav_path = "onnx/ad/ref.wav"
-    sample_steps = 8
-
-    dtype = torch.float16 if is_half == True else torch.float32
-
-    zero_wav = np.zeros(
-        int(16000 * 0.3),
-        dtype=np.float16 if is_half == True else np.float32,
-    )
-
-    with torch.no_grad():
-        wav16k, sr = librosa.load(ref_wav_path, sr=16000)
-        wav16k = torch.from_numpy(wav16k)
-        zero_wav_torch = torch.from_numpy(zero_wav)
-
-        if is_half == True:
-            wav16k = wav16k.half().to(device)
-            zero_wav_torch = zero_wav_torch.half().to(device)
-        else:
-            wav16k = wav16k.to(device)
-            zero_wav_torch = zero_wav_torch.to(device)
-        wav16k = torch.cat([wav16k, zero_wav_torch])
-        ssl_content = ssl_model.model(wav16k.unsqueeze(0))["last_hidden_state"].transpose(1, 2)  # .float()
-
-    ref_audio_32k, _ = librosa.load(ref_wav_path, sr=32000)
-    ref_audio_32k = torch.from_numpy(ref_audio_32k).unsqueeze(0).to(device).float()
-
-    phones1, bert1, norm_text1 = get_phones_and_bert(
-        "你这老坏蛋，我找了你这么久，真没想到在这里找到你。他说。", "all_zh", "v3"
-    )
-    phones2, bert2, norm_text2 = get_phones_and_bert(
-        todo_text,
-        "zh",
-        "v3",
-    )
-    phoneme_ids0 = torch.LongTensor(phones1).to(device).unsqueeze(0)
-    phoneme_ids1 = torch.LongTensor(phones2).to(device).unsqueeze(0)
-
-    bert1 = bert1.T.to(device)
-    bert2 = bert2.T.to(device)
-    top_k = torch.LongTensor([15]).to(device)
-
-    current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    logger.info("start inference %s", current_time)
-    print(
-        ssl_content.shape,
-        ref_audio_32k.shape,
-        phoneme_ids0.shape,
-        phoneme_ids1.shape,
-        bert1.shape,
-        bert2.shape,
-        top_k.shape,
-    )
-    fea_ref, fea_todo, mel2 = gpt_sovits_v3_half(
-        ssl_content, ref_audio_32k, phoneme_ids0, phoneme_ids1, bert1, bert2, top_k
-    )
-    chunk_len = 934 - fea_ref.shape[2]
-    print(fea_ref.shape, fea_todo.shape, mel2.shape)
-
-    cfm_resss = []
-    sample_steps = torch.LongTensor([sample_steps])
-    idx = 0
-    current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    logger.info("start cfm %s", current_time)
-    wav_gen_length = fea_todo.shape[2] * 256
-
-    while 1:
-        current_time = datetime.now()
-        print("idx:", idx, current_time.strftime("%Y-%m-%d %H:%M:%S"))
-        fea_todo_chunk = fea_todo[:, :, idx : idx + chunk_len]
-        if fea_todo_chunk.shape[-1] == 0:
-            break
-
-        complete_len = chunk_len - fea_todo_chunk.shape[-1]
-        if complete_len != 0:
-            fea_todo_chunk = torch.cat([fea_todo_chunk, torch.zeros(1, 512, complete_len).to(device).to(dtype)], 2)
-
-        cfm_res, fea_ref, mel2 = cfm(fea_ref, fea_todo_chunk, mel2, sample_steps)
-        # if complete_len > 0 :
-        #     cfm_res = cfm_res[:, :, :-complete_len]
-        #     fea_ref = fea_ref[:, :, :-complete_len]
-        #     mel2 = mel2[:, :, :-complete_len]
-
-        idx += chunk_len
-
-        current_time = datetime.now()
-        print("cfm end", current_time.strftime("%Y-%m-%d %H:%M:%S"))
-        cfm_res = denorm_spec(cfm_res).to(device)
-        bigvgan_res = bigvgan(cfm_res)
-        cfm_resss.append(bigvgan_res)
-
-    current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    logger.info("start bigvgan %s", current_time)
-    wav_gen = torch.cat(cfm_resss, 2)
-    # cmf_res = denorm_spec(cmf_res)
-    # cmf_res = cmf_res.to(device)
-    # print("cmf_res:", cmf_res.shape)
-
-    # cmf_res = torch.cat([cmf_res,torch.zeros([1,100,2000-cmf_res.size(2)],device=device,dtype=cmf_res.dtype)], 2)
-
-    # wav_gen = bigvgan(cmf_res)
-    print("wav_gen:", wav_gen.shape, wav_gen.dtype)
-    wav_gen = wav_gen[:, :, :wav_gen_length]
-
-    audio = wav_gen[0][0].cpu().detach().numpy()
-    logger.info("end bigvgan %s", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-    sr = 24000
-    soundfile.write(output, (audio * 32768).astype(np.int16), sr)
-
-
-def test_export(
-    todo_text,
     gpt_sovits_v3v4,
     output,
     out_sr=24000,
@@ -1072,7 +954,7 @@ def test_export(
     )
 
     with torch.no_grad():
-        wav16k, sr = librosa.load(ref_wav_path, sr=16000)
+        wav16k, _sr = librosa.load(ref_wav_path, sr=16000)
         wav16k = torch.from_numpy(wav16k)
         zero_wav_torch = torch.from_numpy(zero_wav)
 
@@ -1089,10 +971,10 @@ def test_export(
     ref_audio_32k, _ = librosa.load(ref_wav_path, sr=32000)
     ref_audio_32k = torch.from_numpy(ref_audio_32k).unsqueeze(0).to(device).float()
 
-    phones1, bert1, norm_text1 = get_phones_and_bert(
+    phones1, bert1, _norm_text1 = get_phones_and_bert(
         "你这老坏蛋，我找了你这么久，真没想到在这里找到你。他说。", "all_zh", "v3"
     )
-    phones2, bert2, norm_text2 = get_phones_and_bert(
+    phones2, bert2, _norm_text2 = get_phones_and_bert(
         todo_text,
         "zh",
         "v3",

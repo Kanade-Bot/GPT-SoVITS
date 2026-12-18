@@ -1,5 +1,8 @@
+import contextlib
+import functools
 import gc
 import math
+import operator
 import os
 import random
 import sys
@@ -13,7 +16,6 @@ from tqdm import tqdm
 now_dir = os.getcwd()
 sys.path.append(now_dir)
 import os
-from typing import List, Tuple, Union
 
 import ffmpeg
 
@@ -47,11 +49,11 @@ resampy_filter_cache = {}
 
 
 def _resampy_gpu_filter(sr0, sr1, device):
-    key = "%s-%s-%s" % (sr0, sr1, str(device))
+    key = f"{sr0}-{sr1}-{device!s}"
     if key not in resampy_filter_cache:
         import resampy
 
-        interp_win, precision, rolloff = resampy.filters.get_filter("kaiser_best")
+        interp_win, precision, _rolloff = resampy.filters.get_filter("kaiser_best")
         interp_win = torch.from_numpy(interp_win.astype(np.float32)).to(device)
         interp_delta = torch.diff(interp_win, append=interp_win[-1:])
         resampy_filter_cache[key] = (interp_win, interp_delta, int(precision))
@@ -107,8 +109,7 @@ def resample(audio_tensor, sr0, sr1, device, match_librosa=False):
                 audio_tensor[:, right_idx] * right.unsqueeze(0)
             ).sum(-1)
         return out
-    global resample_transform_dict
-    key = "%s-%s-%s" % (sr0, sr1, str(device))
+    key = f"{sr0}-{sr1}-{device!s}"
     if key not in resample_transform_dict:
         resample_transform_dict[key] = torchaudio.transforms.Resample(sr0, sr1).to(device)
     return resample_transform_dict[key](audio_tensor)
@@ -273,7 +274,7 @@ def set_seed(seed: int):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    try:
+    with contextlib.suppress(Exception):
         if torch.cuda.is_available():
             torch.cuda.manual_seed(seed)
             torch.cuda.manual_seed_all(seed)
@@ -283,8 +284,6 @@ def set_seed(seed: int):
             # 开启后会影响精度
             torch.backends.cuda.matmul.allow_tf32 = False
             torch.backends.cudnn.allow_tf32 = False
-    except:
-        pass
     return seed
 
 
@@ -390,7 +389,7 @@ class TTS_Config:
     # "auto",#多语种启动切分识别语种
     # "auto_yue",#多语种启动切分识别语种
 
-    def __init__(self, configs: Union[dict, str] = None):
+    def __init__(self, configs: dict | str | None = None):
         # 设置默认配置文件路径
         configs_base_path: str = "GPT_SoVITS/configs/"
         os.makedirs(configs_base_path, exist_ok=True)
@@ -468,7 +467,7 @@ class TTS_Config:
 
         return configs
 
-    def save_configs(self, configs_path: str = None) -> None:
+    def save_configs(self, configs_path: str | None = None) -> None:
         configs = deepcopy(self.default_configs)
         if self.configs is not None:
             configs["custom"] = self.update_configs()
@@ -513,7 +512,7 @@ class TTS_Config:
 
 
 class TTS:
-    def __init__(self, configs: Union[dict, str, TTS_Config]):
+    def __init__(self, configs: dict | str | TTS_Config):
         if isinstance(configs, TTS_Config):
             self.configs = configs
         else:
@@ -521,7 +520,7 @@ class TTS:
 
         self.t2s_model: Text2SemanticLightningModule = None
         self.t2s_accel = None
-        self.vits_model: Union[SynthesizerTrn, SynthesizerTrnV3] = None
+        self.vits_model: SynthesizerTrn | SynthesizerTrnV3 = None
         self.bert_tokenizer: AutoTokenizer = None
         self.bert_model: AutoModelForMaskedLM = None
         self.cnhuhbert_model: CNHubert = None
@@ -593,7 +592,7 @@ class TTS:
         path_sovits = self.configs.default_configs[model_version]["vits_weights_path"]
 
         if if_lora_v3 == True and os.path.exists(path_sovits) == False:
-            info = path_sovits + i18n("SoVITS %s 底模缺失，无法加载相应 LoRA 权重" % model_version)
+            info = path_sovits + i18n(f"SoVITS {model_version} 底模缺失，无法加载相应 LoRA 权重")
             raise FileNotFoundError(info)
 
         # dict_s2 = torch.load(weights_path, map_location=self.configs.device,weights_only=False)
@@ -718,7 +717,7 @@ class TTS:
                 self.empty_cache()
 
             self.vocoder = BigVGAN.from_pretrained(
-                "%s/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x" % (now_dir,),
+                f"{now_dir}/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x",
                 use_cuda_kernel=False,
             )
             # remove weight norm in the model and set to eval mode
@@ -755,8 +754,7 @@ class TTS:
             )
             self.vocoder.remove_weight_norm()
             state_dict_g = torch.load(
-                "%s/GPT_SoVITS/pretrained_models/gsv-%s-pretrained/vocoder.pth"
-                % (now_dir, "v5" if version in V5_VERSIONS else version),
+                f"{now_dir}/GPT_SoVITS/pretrained_models/gsv-{'v5' if version in V5_VERSIONS else version}-pretrained/vocoder.pth",
                 map_location="cpu",
                 weights_only=False,
             )
@@ -920,7 +918,7 @@ class TTS:
             dtype=np.float16 if self.configs.is_half else np.float32,
         )
         with torch.no_grad():
-            wav16k, sr = load_audio_gpu(
+            wav16k, _sr = load_audio_gpu(
                 ref_wav_path,
                 16000,
                 self.configs.device,
@@ -948,10 +946,10 @@ class TTS:
 
     def batch_sequences(
         self,
-        sequences: List[torch.Tensor],
+        sequences: list[torch.Tensor],
         axis: int = 0,
         pad_value: int = 0,
-        max_length: int = None,
+        max_length: int | None = None,
     ):
         seq = sequences[0]
         ndim = seq.dim()
@@ -963,7 +961,7 @@ class TTS:
         if max_length is None:
             max_length = max(seq_lengths)
         else:
-            max_length = max(seq_lengths) if max_length < max(seq_lengths) else max_length
+            max_length = max(max_length, max(seq_lengths))
 
         padded_sequences = []
         for seq, length in zip(sequences, seq_lengths):
@@ -976,7 +974,7 @@ class TTS:
     def to_batch(
         self,
         data: list,
-        prompt_data: dict = None,
+        prompt_data: dict | None = None,
         batch_size: int = 5,
         threshold: float = 0.75,
         split_bucket: bool = True,
@@ -1099,7 +1097,7 @@ class TTS:
         Returns:
             list (List[torch.Tensor]): the data in the original order.
         """
-        length = len(sum(batch_index_list, []))
+        length = len(functools.reduce(operator.iadd, batch_index_list, []))
         _data = [None] * length
         for i, index_list in enumerate(batch_index_list):
             for j, index in enumerate(index_list):
@@ -1114,7 +1112,7 @@ class TTS:
         """
         self.stop_flag = True
 
-    def apply_cache_dit(self, inputs: dict = None, sample_steps: int = 32):
+    def apply_cache_dit(self, inputs: dict | None = None, sample_steps: int = 32):
         """cache-dit / DBCache switch for the DiT sampler.  **Default: off.**
 
         Reads the same field names as the HTTP API, so a request, an environment variable and
@@ -1145,11 +1143,11 @@ class TTS:
             if int(sample_steps) < 16:
                 print(
                     i18n(
-                        "cache-dit: only %d sampling steps, expect a quality drop "
-                        "(4-step v5turbo should keep cache-dit off)" % int(sample_steps)
+                        f"cache-dit: only {int(sample_steps)} sampling steps, expect a quality drop "
+                        "(4-step v5turbo should keep cache-dit off)"
                     )
                 )
-            print(i18n("cache-dit: %s" % cfg))
+            print(i18n(f"cache-dit: {cfg}"))
         return cfg
 
     @torch.no_grad()
@@ -1406,7 +1404,7 @@ class TTS:
                     if item is None:
                         continue
 
-                batch_phones: List[torch.LongTensor] = item["phones"]
+                batch_phones: list[torch.LongTensor] = item["phones"]
                 # batch_phones:torch.LongTensor = item["phones"]
                 all_phoneme_ids: torch.LongTensor = item["all_phones"]
                 all_phoneme_lens: torch.LongTensor = item["all_phones_len"]
@@ -1650,7 +1648,7 @@ class TTS:
                             # else:
                             #     token_padding_length = 0
 
-                            audio_chunk, latent, latent_mask = self.vits_model.decode_streaming(
+                            audio_chunk, latent, _latent_mask = self.vits_model.decode_streaming(
                                 _semantic_tokens.unsqueeze(0),
                                 phones,
                                 refer_audio_spec,
@@ -1710,7 +1708,7 @@ class TTS:
                 t5 = time.perf_counter()
                 t_45 += t5 - t4
                 if return_fragment:
-                    print("%.3f\t%.3f\t%.3f\t%.3f" % (t1 - t0, t2 - t1, t4 - t3, t5 - t4))
+                    print(f"{t1 - t0:.3f}\t{t2 - t1:.3f}\t{t4 - t3:.3f}\t{t5 - t4:.3f}")
                     yield self.audio_postprocess(
                         [batch_audio_fragment],
                         output_sr,
@@ -1730,7 +1728,7 @@ class TTS:
                     return
 
             if not (return_fragment or streaming_mode):
-                print("%.3f\t%.3f\t%.3f\t%.3f" % (t1 - t0, t2 - t1, t_34, t_45))
+                print(f"{t1 - t0:.3f}\t{t2 - t1:.3f}\t{t_34:.3f}\t{t_45:.3f}")
                 if len(audio) == 0:
                     yield output_sr, np.zeros(int(output_sr), dtype=np.int16)
                     return
@@ -1744,7 +1742,7 @@ class TTS:
                     super_sampling if self.configs.use_vocoder and self.configs.version == "v3" else False,
                 )
 
-        except Exception as e:
+        except Exception:
             traceback.print_exc()
             # 必须返回一个空音频, 否则会导致显存不释放。
             yield 16000, np.zeros(16000, dtype=np.int16)
@@ -1755,30 +1753,28 @@ class TTS:
             self.vits_model = None
             self.init_t2s_weights(self.configs.t2s_weights_path)
             self.init_vits_weights(self.configs.vits_weights_path)
-            raise e
+            raise
         finally:
             self.empty_cache()
 
     def empty_cache(self):
-        try:
+        with contextlib.suppress(Exception):
             gc.collect()  # 触发gc的垃圾回收。避免内存一直增长。
             if "cuda" in str(self.configs.device):
                 torch.cuda.empty_cache()
             elif str(self.configs.device) == "mps":
                 torch.mps.empty_cache()
-        except:
-            pass
 
     def audio_postprocess(
         self,
-        audio: List[torch.Tensor],
+        audio: list[torch.Tensor],
         sr: int,
-        batch_index_list: list = None,
+        batch_index_list: list | None = None,
         speed_factor: float = 1.0,
         split_bucket: bool = True,
         fragment_interval: float = 0.3,
         super_sampling: bool = False,
-    ) -> Tuple[int, np.ndarray]:
+    ) -> tuple[int, np.ndarray]:
         if fragment_interval > 0:
             zero_wav = torch.zeros(
                 int(self.configs.sampling_rate * fragment_interval),
@@ -1800,7 +1796,7 @@ class TTS:
             audio = self.recovery_order(audio, batch_index_list)
         else:
             # audio = [item for batch in audio for item in batch]
-            audio = sum(audio, [])
+            audio = functools.reduce(operator.iadd, audio, [])
 
         audio = torch.cat(audio, dim=0)
 
@@ -1836,8 +1832,8 @@ class TTS:
         semantic_tokens: torch.Tensor,
         phones: torch.Tensor,
         speed: float = 1.0,
-        sample_steps: int = None,
-        cfg_rate: float = None,
+        sample_steps: int | None = None,
+        cfg_rate: float | None = None,
     ):
         sample_steps = (4 if self.configs.version == "v5turbo" else 32) if sample_steps is None else int(sample_steps)
         cfg_rate = (1.30 if self.configs.version == "v5dev" else 0.0) if cfg_rate is None else float(cfg_rate)
@@ -1921,13 +1917,13 @@ class TTS:
 
     def using_vocoder_synthesis_batched_infer(
         self,
-        idx_list: List[int],
-        semantic_tokens_list: List[torch.Tensor],
-        batch_phones: List[torch.Tensor],
+        idx_list: list[int],
+        semantic_tokens_list: list[torch.Tensor],
+        batch_phones: list[torch.Tensor],
         speed: float = 1.0,
-        sample_steps: int = None,
-        cfg_rate: float = None,
-    ) -> List[torch.Tensor]:
+        sample_steps: int | None = None,
+        cfg_rate: float | None = None,
+    ) -> list[torch.Tensor]:
         sample_steps = (4 if self.configs.version == "v5turbo" else 32) if sample_steps is None else int(sample_steps)
         cfg_rate = (1.30 if self.configs.version == "v5dev" else 0.0) if cfg_rate is None else float(cfg_rate)
         if self.configs.version in V5_VERSIONS:
@@ -2055,7 +2051,7 @@ class TTS:
 
         return audio_fragments
 
-    def sola_algorithm(self, audio_fragments: List[torch.Tensor], overlap_len: int, search_len: int = 320):
+    def sola_algorithm(self, audio_fragments: list[torch.Tensor], overlap_len: int, search_len: int = 320):
         # overlap_len-=search_len
 
         dtype = audio_fragments[0].dtype

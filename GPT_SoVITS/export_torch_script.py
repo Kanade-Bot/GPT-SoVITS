@@ -3,7 +3,6 @@
 import argparse
 import os
 from io import BytesIO
-from typing import Optional
 
 import torch
 
@@ -49,14 +48,14 @@ def init_sv_cn(device, is_half):
 
 
 def load_sovits_new(sovits_path):
-    f = open(sovits_path, "rb")
-    meta = f.read(2)
-    if meta != b"PK":
-        data = b"PK" + f.read()
-        bio = BytesIO()
-        bio.write(data)
-        bio.seek(0)
-        return torch.load(bio, map_location="cpu", weights_only=False)
+    with open(sovits_path, "rb") as f:
+        meta = f.read(2)
+        if meta != b"PK":
+            data = b"PK" + f.read()
+            bio = BytesIO()
+            bio.write(data)
+            bio.seek(0)
+            return torch.load(bio, map_location="cpu", weights_only=False)
     return torch.load(sovits_path, map_location="cpu", weights_only=False)
 
 
@@ -72,10 +71,10 @@ def get_raw_t2s_model(dict_s1) -> Text2SemanticLightningModule:
 @torch.jit.script
 def logits_to_probs(
     logits,
-    previous_tokens: Optional[torch.Tensor] = None,
+    previous_tokens: torch.Tensor | None = None,
     temperature: float = 1.0,
-    top_k: Optional[int] = None,
-    top_p: Optional[int] = None,
+    top_k: int | None = None,
+    top_p: int | None = None,
     repetition_penalty: float = 1.0,
 ):
     # if previous_tokens is not None:
@@ -119,8 +118,8 @@ def sample(
     logits,
     previous_tokens,
     temperature: float = 1.0,
-    top_k: Optional[int] = None,
-    top_p: Optional[int] = None,
+    top_k: int | None = None,
+    top_p: int | None = None,
     repetition_penalty: float = 1.35,
 ):
     probs = logits_to_probs(
@@ -245,7 +244,7 @@ class T2SBlock:
         self.false = torch.tensor(False, dtype=torch.bool)
 
     @torch.jit.ignore
-    def to_mask(self, x: torch.Tensor, padding_mask: Optional[torch.Tensor]):
+    def to_mask(self, x: torch.Tensor, padding_mask: torch.Tensor | None):
         if padding_mask is None:
             return x
 
@@ -253,7 +252,7 @@ class T2SBlock:
             return x.masked_fill(padding_mask, 0)
         return x * padding_mask
 
-    def process_prompt(self, x: torch.Tensor, attn_mask: torch.Tensor, padding_mask: Optional[torch.Tensor] = None):
+    def process_prompt(self, x: torch.Tensor, attn_mask: torch.Tensor, padding_mask: torch.Tensor | None = None):
         q, k, v = F.linear(self.to_mask(x, padding_mask), self.qkv_w, self.qkv_b).chunk(3, dim=-1)
 
         batch_size = q.shape[0]
@@ -327,7 +326,7 @@ class T2STransformer:
         self.num_blocks: int = num_blocks
         self.blocks = blocks
 
-    def process_prompt(self, x: torch.Tensor, attn_mask: torch.Tensor, padding_mask: Optional[torch.Tensor] = None):
+    def process_prompt(self, x: torch.Tensor, attn_mask: torch.Tensor, padding_mask: torch.Tensor | None = None):
         k_cache: list[torch.Tensor] = []
         v_cache: list[torch.Tensor] = []
         for i in range(self.num_blocks):
@@ -675,10 +674,10 @@ def export(
 
     print(f"device: {device}")
 
-    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
+    ref_seq_id, ref_bert_T, _ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
     ref_seq = torch.LongTensor([ref_seq_id]).to(device)
     ref_bert = ref_bert_T.T.to(ref_seq.device)
-    text_seq_id, text_bert_T, norm_text = get_phones_and_bert(
+    text_seq_id, text_bert_T, _norm_text = get_phones_and_bert(
         "这是一个简单的示例，真没想到这么简单就完成了。The King and His Stories.Once there was a king. He likes to write stories, but his stories were not good. As people were afraid of him, they all said his stories were good.After reading them, the writer at once turned to the soldiers and said: Take me back to prison, please.",
         "auto",
         "v2",
@@ -770,14 +769,14 @@ def export_prov2(
 
     print(f"device: {device}")
 
-    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
+    ref_seq_id, ref_bert_T, _ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
     ref_seq = torch.LongTensor([ref_seq_id]).to(device)
     ref_bert = ref_bert_T.T
     if is_half:
         ref_bert = ref_bert.half()
     ref_bert = ref_bert.to(ref_seq.device)
 
-    text_seq_id, text_bert_T, norm_text = get_phones_and_bert(
+    text_seq_id, text_bert_T, _norm_text = get_phones_and_bert(
         "这是一个简单的示例，真没想到这么简单就完成了。The King and His Stories.Once there was a king. He likes to write stories, but his stories were not good. As people were afraid of him, they all said his stories were good.After reading them, the writer at once turned to the soldiers and said: Take me back to prison, please.",
         "auto",
         "v2",
@@ -988,13 +987,13 @@ def test():
     # gpt_sovits = GPT_SoVITS(t2s,vits)
     gpt_sovits = torch.jit.load("onnx/by/gpt_sovits_model.pt", map_location="cuda")
 
-    ref_seq_id, ref_bert_T, ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
+    ref_seq_id, ref_bert_T, _ref_norm_text = get_phones_and_bert(ref_text, "all_zh", "v2")
     ref_seq = torch.LongTensor([ref_seq_id])
     ref_bert = ref_bert_T.T.to(ref_seq.device)
     # text_seq_id,text_bert_T,norm_text = get_phones_and_bert("昨天晚上看见征兵文书,知道君主在大规模征兵,那么多卷征兵文册,每一卷上都有父亲的名字.","all_zh",'v2')
     text = "昨天晚上看见征兵文书,知道君主在大规模征兵,那么多卷征兵文册,每一卷上都有父亲的名字."
 
-    text_seq_id, text_bert_T, norm_text = get_phones_and_bert(text, "all_zh", "v2")
+    text_seq_id, text_bert_T, _norm_text = get_phones_and_bert(text, "all_zh", "v2")
 
     test_bert = tokenizer(text, return_tensors="pt")
     word2ph = []

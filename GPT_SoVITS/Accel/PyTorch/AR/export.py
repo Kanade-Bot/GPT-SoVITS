@@ -1,6 +1,7 @@
 import enum
 import os
 import os.path as osp
+import sys
 import time
 from collections.abc import MutableSequence
 from pathlib import Path
@@ -345,12 +346,12 @@ def torchscript_export(model: T2SDecoderONNX, stage="embed"):
         bert_features = bert_features * mask.unsqueeze(1)
 
         try:
-            a, c = model.embed_onnx_(x, x_len, y, bert_features)
-            b, d = model.embed_onnx(x, x_len, y, bert_features)
+            a, _c = model.embed_onnx_(x, x_len, y, bert_features)
+            b, _d = model.embed_onnx(x, x_len, y, bert_features)
             print("-" * 20)
             print(a - b, (a - b).sum(), (a - b).square().mean())
             # print(c - d, (c - d).sum(), (c - d).square().mean())
-            exit()
+            sys.exit()
             assert torch.allclose(a, b, atol=1e-6, rtol=1e-8), (a - b).square().mean()
 
             model.forward = model.embed_onnx
@@ -412,7 +413,7 @@ def dynamo_export(model: T2SDecoderONNX, stage="embed"):
             a = model.embed_onnx_(x, x_len, y, bert_features)[0]
             b = model.embed_onnx(x, x_len, y, bert_features)[0]
             print(a - b, (a - b).square().mean())
-            exit()
+            sys.exit()
             assert torch.allclose(a, b, atol=1e-6, rtol=1e-8), (a - b).square().mean()
 
             model.forward = model.embed_onnx
@@ -436,7 +437,7 @@ def dynamo_export(model: T2SDecoderONNX, stage="embed"):
 
 @app.command()
 def export(
-    ckpt_path: Path = typer.Option(  # noqa: B008
+    ckpt_path: Path = typer.Option(
         ...,
         "--ckpt-path",
         file_okay=True,
@@ -447,7 +448,7 @@ def export(
         help="AR Checkpoint",
     ),
     dynamo: bool = typer.Option(False, is_flag=True, flag_value=True, help="Use Torch Dynamo"),
-    stages: list[Stage] = typer.Option([Stage.embed], "--stages", help="Stage to export"),  # noqa: B008
+    stages: list[Stage] = typer.Option([Stage.embed], "--stages", help="Stage to export"),
 ):
     os.makedirs("onnx_export", exist_ok=True)
     dict_s1 = torch.load(ckpt_path, "cpu", mmap=True)

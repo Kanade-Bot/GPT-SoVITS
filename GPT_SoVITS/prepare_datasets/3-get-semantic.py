@@ -55,8 +55,8 @@ logging.getLogger("numba").setLevel(logging.WARNING)
 # opt_dir="/data/docker/liujing04/gpt-vits/fine_tune_dataset/%s"%exp_name
 
 
-hubert_dir = "%s/4-cnhubert" % (opt_dir)
-semantic_path = "%s/6-name2semantic-%s.tsv" % (opt_dir, i_part)
+hubert_dir = f"{opt_dir}/4-cnhubert"
+semantic_path = f"{opt_dir}/6-name2semantic-{i_part}.tsv"
 if os.path.exists(semantic_path) == False:
     os.makedirs(opt_dir, exist_ok=True)
 
@@ -88,7 +88,7 @@ if os.path.exists(semantic_path) == False:
     )
 
     def name2go(wav_name, lines):
-        hubert_path = "%s/%s.pt" % (hubert_dir, wav_name)
+        hubert_path = f"{hubert_dir}/{wav_name}.pt"
         if os.path.exists(hubert_path) == False:
             return
         ssl_content = torch.load(hubert_path, map_location="cpu")
@@ -98,7 +98,7 @@ if os.path.exists(semantic_path) == False:
             ssl_content = ssl_content.to(device)
         codes = vq_model.extract_latent(ssl_content)
         semantic = " ".join([str(i) for i in codes[0, 0, :].tolist()])
-        lines.append("%s\t%s" % (wav_name, semantic))
+        lines.append(f"{wav_name}\t{semantic}")
 
     with open(inp_text, encoding="utf8") as f:
         lines = f.read().strip("\n").split("\n")
@@ -113,7 +113,7 @@ if os.path.exists(semantic_path) == False:
             wav_name = os.path.basename(wav_name)
             # name2go(name,lines1)
             name2go(wav_name, lines1)
-        except:
+        except Exception:
             print(line, traceback.format_exc())
     with open(semantic_path, "w", encoding="utf8") as f:
         f.write("\n".join(lines1))

@@ -38,7 +38,10 @@ ap.add_argument("--ref", default=DEFAULT_REF, help="参考 wav 文件名，或 1
 args = ap.parse_args()
 
 GPT_CKPT = ROOT / f"GPT_weights_v2/kanade_v2-{args.gpt}.ckpt"
-SOVITS_CKPT = sorted((ROOT / "SoVITS_weights_v2").glob(f"kanade_v2_{args.sovits}_s*.pth"))[0]
+_sovits_ckpts = list((ROOT / "SoVITS_weights_v2").glob(f"kanade_v2_{args.sovits}_s*.pth"))
+if not _sovits_ckpts:
+    sys.exit(f"[FAIL] 找不到 SoVITS 权重 kanade_v2_{args.sovits}_s*.pth")
+SOVITS_CKPT = min(_sovits_ckpts)
 TAG = f"gpte{args.gpt[1:]}_sovits{args.sovits}"
 
 # ---------- 读验证集清单 ----------

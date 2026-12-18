@@ -141,13 +141,16 @@ RESP: 无
 """
 
 import argparse
+import contextlib
+import functools
+import operator
 import os
 import re
 import sys
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
-sys.path.append("%s/GPT_SoVITS" % (now_dir))
+sys.path.append(f"{now_dir}/GPT_SoVITS")
 
 import logging
 import signal
@@ -209,10 +212,8 @@ def clean_hifigan_model():
     if hifigan_model:
         hifigan_model = hifigan_model.cpu()
         hifigan_model = None
-        try:
+        with contextlib.suppress(Exception):
             torch.cuda.empty_cache()
-        except:
-            pass
     hifigan_version = None
 
 
@@ -221,10 +222,8 @@ def clean_bigvgan_model():
     if bigvgan_model:
         bigvgan_model = bigvgan_model.cpu()
         bigvgan_model = None
-        try:
+        with contextlib.suppress(Exception):
             torch.cuda.empty_cache()
-        except:
-            pass
 
 
 def clean_sv_cn_model():
@@ -232,18 +231,16 @@ def clean_sv_cn_model():
     if sv_cn_model:
         sv_cn_model.embedding_model = sv_cn_model.embedding_model.cpu()
         sv_cn_model = None
-        try:
+        with contextlib.suppress(Exception):
             torch.cuda.empty_cache()
-        except:
-            pass
 
 
 def init_bigvgan():
-    global bigvgan_model, hifigan_model, sv_cn_model
+    global bigvgan_model
     from BigVGAN import bigvgan
 
     bigvgan_model = bigvgan.BigVGAN.from_pretrained(
-        "%s/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x" % (now_dir,),
+        f"{now_dir}/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x",
         use_cuda_kernel=False,
     )  # if True, RuntimeError: Ninja is required to load C++ extensions
     # remove weight norm in the model and set to eval mode
@@ -257,7 +254,7 @@ def init_bigvgan():
 
 
 def init_hifigan(version="v4"):
-    global hifigan_model, hifigan_version, bigvgan_model, sv_cn_model
+    global hifigan_model, hifigan_version
     vocoder_version = "v5" if version in V5_VERSIONS else version
     if hifigan_model is not None and hifigan_version == vocoder_version:
         return
@@ -276,7 +273,7 @@ def init_hifigan(version="v4"):
     hifigan_model.eval()
     hifigan_model.remove_weight_norm()
     state_dict_g = torch.load(
-        "%s/GPT_SoVITS/pretrained_models/gsv-%s-pretrained/vocoder.pth" % (now_dir, vocoder_version),
+        f"{now_dir}/GPT_SoVITS/pretrained_models/gsv-{vocoder_version}-pretrained/vocoder.pth",
         map_location="cpu",
         weights_only=False,
     )
@@ -292,7 +289,7 @@ from sv import SV
 
 
 def init_sv_cn():
-    global hifigan_model, bigvgan_model, sv_cn_model
+    global sv_cn_model
     sv_cn_model = SV(device, is_half)
 
 
@@ -300,8 +297,7 @@ resample_transform_dict = {}
 
 
 def resample(audio_tensor, sr0, sr1, device):
-    global resample_transform_dict
-    key = "%s-%s-%s" % (sr0, sr1, str(device))
+    key = f"{sr0}-{sr1}-{device!s}"
     if key not in resample_transform_dict:
         resample_transform_dict[key] = torchaudio.transforms.Resample(sr0, sr1).to(device)
     return resample_transform_dict[key](audio_tensor)
@@ -386,12 +382,12 @@ from process_ckpt import get_sovits_version_from_path_fast, load_sovits_new
 def get_sovits_weights(sovits_path):
     from config import pretrained_sovits_name
 
-    version, model_version, if_lora_v3 = get_sovits_version_from_path_fast(sovits_path)
+    _version, model_version, if_lora_v3 = get_sovits_version_from_path_fast(sovits_path)
     path_sovits = pretrained_sovits_name[model_version]
     is_exist = os.path.exists(path_sovits)
 
     if if_lora_v3 == True and is_exist == False:
-        logger.info("SoVITS %s 底模缺失，无法加载相应 LoRA 权重" % model_version)
+        logger.info(f"SoVITS {model_version} 底模缺失，无法加载相应 LoRA 权重")
 
     dict_s2 = load_sovits_new(sovits_path)
     hps = dict_s2["config"]
@@ -433,10 +429,8 @@ def get_sovits_weights(sovits_path):
     model_version = hps.model.version
     logger.info(f"模型版本: {model_version}")
     if "pretrained" not in sovits_path:
-        try:
+        with contextlib.suppress(Exception):
             del vq_model.enc_q
-        except:
-            pass
     if is_half == True:
         vq_model = vq_model.half().to(device)
     else:
@@ -574,10 +568,11 @@ def get_phones_and_bert(text, language, version, final=False):
             textlist.append(tmp["text"])
     else:
         for tmp in LangSegmenter.getTexts(text):
-            if langlist:
-                if (tmp["lang"] == "en" and langlist[-1] == "en") or (tmp["lang"] != "en" and langlist[-1] != "en"):
-                    textlist[-1] += tmp["text"]
-                    continue
+            if langlist and (
+                (tmp["lang"] == "en" and langlist[-1] == "en") or (tmp["lang"] != "en" and langlist[-1] != "en")
+            ):
+                textlist[-1] += tmp["text"]
+                continue
             if tmp["lang"] == "en":
                 langlist.append(tmp["lang"])
             else:
@@ -595,7 +590,7 @@ def get_phones_and_bert(text, language, version, final=False):
         norm_text_list.append(norm_text)
         bert_list.append(bert)
     bert = torch.cat(bert_list, dim=1)
-    phones = sum(phones_list, [])
+    phones = functools.reduce(operator.iadd, phones_list, [])
     norm_text = "".join(norm_text_list)
 
     if not final and len(phones) < 6:
@@ -883,9 +878,8 @@ def get_tts_wav(
     if version == "v3":
         if sample_steps not in [4, 8, 16, 32, 64, 128]:
             sample_steps = 32
-    elif version == "v4":
-        if sample_steps not in [4, 8, 16, 32]:
-            sample_steps = 8
+    elif version == "v4" and sample_steps not in [4, 8, 16, 32]:
+        sample_steps = 8
 
     # cache-dit (DBCache) for the DiT sampler: off unless asked for
     apply_cache_dit(
@@ -952,7 +946,7 @@ def get_tts_wav(
     # os.environ['version'] = version
     prompt_language = dict_language[prompt_language.lower()]
     text_language = dict_language[text_language.lower()]
-    phones1, bert1, norm_text1 = get_phones_and_bert(prompt_text, prompt_language, version)
+    phones1, bert1, _norm_text1 = get_phones_and_bert(prompt_text, prompt_language, version)
     texts = text.split("\n")
     audio_bytes = BytesIO()
 
@@ -964,7 +958,7 @@ def get_tts_wav(
         audio_opt = []
         if text[-1] not in splits:
             text += "。" if text_language != "en" else "."
-        phones2, bert2, norm_text2 = get_phones_and_bert(text, text_language, version)
+        phones2, bert2, _norm_text2 = get_phones_and_bert(text, text_language, version)
         bert = torch.cat([bert1, bert2], 1)
 
         all_phoneme_ids = torch.LongTensor(phones1 + phones2).to(device).unsqueeze(0)
@@ -1105,7 +1099,7 @@ def get_tts_wav(
             audio_bytes, audio_chunk = read_clean_buffer(audio_bytes)
             yield audio_chunk
 
-    if not stream_mode == "normal":
+    if stream_mode != "normal":
         if media_type == "wav":
             if version in {"v1", "v2", "v2Pro", "v2ProPlus"}:
                 sr = 32000
@@ -1122,7 +1116,7 @@ def handle_control(command):
         os.execl(g_config.python_exec, g_config.python_exec, *sys.argv)
     elif command == "exit":
         os.kill(os.getpid(), signal.SIGTERM)
-        exit(0)
+        sys.exit(0)
 
 
 def handle_change(path, text, language):
@@ -1390,9 +1384,9 @@ async def set_model(request: Request):
 
 
 @app.get("/set_model")
-async def set_model(
-    gpt_model_path: str = None,
-    sovits_model_path: str = None,
+async def set_model_get(
+    gpt_model_path: str | None = None,
+    sovits_model_path: str | None = None,
 ):
     return change_gpt_sovits_weights(gpt_path=gpt_model_path, sovits_path=sovits_model_path)
 
@@ -1404,7 +1398,7 @@ async def control(request: Request):
 
 
 @app.get("/control")
-async def control(command: str = None):
+async def control_get(command: str | None = None):
     return handle_control(command)
 
 
@@ -1419,7 +1413,9 @@ async def change_refer(request: Request):
 
 
 @app.get("/change_refer")
-async def change_refer(refer_wav_path: str = None, prompt_text: str = None, prompt_language: str = None):
+async def change_refer_get(
+    refer_wav_path: str | None = None, prompt_text: str | None = None, prompt_language: str | None = None
+):
     return handle_change(refer_wav_path, prompt_text, prompt_language)
 
 
@@ -1450,26 +1446,26 @@ async def tts_endpoint(request: Request):
 
 
 @app.get("/")
-async def tts_endpoint(
-    refer_wav_path: str = None,
-    prompt_text: str = None,
-    prompt_language: str = None,
-    text: str = None,
-    text_language: str = None,
-    cut_punc: str = None,
+async def tts_endpoint_get(
+    refer_wav_path: str | None = None,
+    prompt_text: str | None = None,
+    prompt_language: str | None = None,
+    text: str | None = None,
+    text_language: str | None = None,
+    cut_punc: str | None = None,
     top_k: int = 15,
     top_p: float = 1.0,
     temperature: float = 1.0,
     speed: float = 1.0,
     inp_refs: list = Query(default=[]),
-    sample_steps: int = None,
+    sample_steps: int | None = None,
     if_sr: bool = False,
-    cfg_rate: float = None,
-    cache_dit: str = None,
-    dbcache_fn: int = None,
-    dbcache_threshold: float = None,
-    dbcache_warmup: int = None,
-    dbcache_downsample: int = None,
+    cfg_rate: float | None = None,
+    cache_dit: str | None = None,
+    dbcache_fn: int | None = None,
+    dbcache_threshold: float | None = None,
+    dbcache_warmup: int | None = None,
+    dbcache_downsample: int | None = None,
 ):
     return handle(
         refer_wav_path,

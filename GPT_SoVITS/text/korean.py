@@ -83,7 +83,7 @@ _korean_classifiers = (
 
 # List of (hangul, hangul divided) pairs:
 _hangul_divided = [
-    (re.compile("%s" % x[0]), x[1])
+    (re.compile(f"{x[0]}"), x[1])
     for x in [
         # ('ㄳ', 'ㄱㅅ'),   # g2pk2, A Syllable-ending Rule
         # ('ㄵ', 'ㄴㅈ'),
@@ -114,7 +114,7 @@ _hangul_divided = [
 
 # List of (Latin alphabet, hangul) pairs:
 _latin_to_hangul = [
-    (re.compile("%s" % x[0], re.IGNORECASE), x[1])
+    (re.compile(f"{x[0]}", re.IGNORECASE), x[1])
     for x in [
         ("a", "에이"),
         ("b", "비"),
@@ -147,7 +147,7 @@ _latin_to_hangul = [
 
 # List of (ipa, lazy ipa) pairs:
 _ipa_to_lazy_ipa = [
-    (re.compile("%s" % x[0], re.IGNORECASE), x[1])
+    (re.compile(f"{x[0]}", re.IGNORECASE), x[1])
     for x in [
         ("t͡ɕ", "ʧ"),
         ("d͡ʑ", "ʥ"),
@@ -329,7 +329,7 @@ def post_replace_ph(ph):
         "...": "…",
         " ": "空",
     }
-    if ph in rep_map.keys():
+    if ph in rep_map:
         ph = rep_map[ph]
     if ph in symbols:
         return ph

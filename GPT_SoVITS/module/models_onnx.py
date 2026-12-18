@@ -1,5 +1,4 @@
 import math
-from typing import Optional
 
 import torch
 from f5_tts.model import DiT
@@ -429,7 +428,7 @@ class Generator(torch.nn.Module):
         if gin_channels != 0:
             self.cond = nn.Conv1d(gin_channels, upsample_initial_channel, 1)
 
-    def forward(self, x, g: Optional[torch.Tensor] = None):
+    def forward(self, x, g: torch.Tensor | None = None):
         x = self.conv_pre(x)
         if g is not None:
             x = x + self.cond(g)
@@ -641,7 +640,7 @@ class ReferenceEncoder(nn.Module):
         out = out.contiguous().view(N, T, -1)  # [N, Ty//2^K, 128*n_mels//2^K]
 
         self.gru.flatten_parameters()
-        memory, out = self.gru(out)  # out --- [1, N, 128]
+        _memory, out = self.gru(out)  # out --- [1, N, 128]
 
         return self.proj(out.squeeze(0)).unsqueeze(-1)
 
@@ -680,7 +679,7 @@ class Quantizer(torch.nn.Module):
 
     def forward(self, xin):
         # B, C, T
-        B, C, T = xin.shape
+        B, _C, T = xin.shape
         xin = xin.transpose(1, 2)
         x = xin.reshape(-1, self.embed_dim)
         x = torch.split(x, self.embed_dim // self.n_code_groups, dim=-1)
@@ -897,9 +896,9 @@ class SynthesizerTrn(nn.Module):
 
         if self.is_v2pro:
             ge_ = self.ge_to512(ge.transpose(2, 1)).transpose(2, 1)
-            x, m_p, logs_p, y_mask = self.enc_p(quantized, text, ge_, speed)
+            _x, m_p, logs_p, y_mask = self.enc_p(quantized, text, ge_, speed)
         else:
-            x, m_p, logs_p, y_mask = self.enc_p(quantized, text, ge, speed)
+            _x, m_p, logs_p, y_mask = self.enc_p(quantized, text, ge, speed)
 
         z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * noise_scale
 
@@ -910,7 +909,7 @@ class SynthesizerTrn(nn.Module):
 
     def extract_latent(self, x):
         ssl = self.ssl_proj(x)
-        quantized, codes, commit_loss, quantized_list = self.quantizer(ssl)
+        _quantized, codes, _commit_loss, _quantized_list = self.quantizer(ssl)
         return codes.transpose(0, 1)
 
 
@@ -1082,14 +1081,14 @@ class SynthesizerTrnV3(nn.Module):
         quantized = self.quantizer.decode(codes)
         if self.semantic_frame_rate == "25hz":
             quantized = F.interpolate(quantized, scale_factor=2, mode="nearest")  ##BCT
-        x, m_p, logs_p, y_mask = self.enc_p(quantized, text, ge, speed)
+        x, _m_p, _logs_p, _y_mask = self.enc_p(quantized, text, ge, speed)
         fea = self.bridge(x)
         fea = F.interpolate(fea, scale_factor=1.875, mode="nearest")  ##BCT
         ####more wn paramter to learn mel
-        fea, y_mask_ = self.wns1(fea, y_lengths1, ge)
+        fea, _ = self.wns1(fea, y_lengths1, ge)
         return fea
 
     def extract_latent(self, x):
         ssl = self.ssl_proj(x)
-        quantized, codes, commit_loss, quantized_list = self.quantizer(ssl)
+        _quantized, codes, _commit_loss, _quantized_list = self.quantizer(ssl)
         return codes.transpose(0, 1)

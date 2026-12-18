@@ -1,5 +1,4 @@
 import math
-from typing import Tuple
 
 import torch
 from torch import Tensor
@@ -104,7 +103,7 @@ def _feature_window_function(
             - 0.5 * torch.cos(a * window_function)
             + (0.5 - blackman_coeff) * torch.cos(2 * a * window_function)
         ).to(device=device, dtype=dtype)
-    raise Exception("Invalid window type " + window_type)
+    raise ValueError("Invalid window type " + window_type)
 
 
 def _get_log_energy(strided_input: Tensor, epsilon: Tensor, energy_floor: float) -> Tensor:
@@ -124,7 +123,7 @@ def _get_waveform_and_window_properties(
     frame_length: float,
     round_to_power_of_two: bool,
     preemphasis_coefficient: float,
-) -> Tuple[Tensor, int, int, int]:
+) -> tuple[Tensor, int, int, int]:
     r"""Gets the waveform and window properties"""
     channel = max(channel, 0)
     assert channel < waveform.size(0), f"Invalid channel {channel} for size {waveform.size(0)}"
@@ -156,7 +155,7 @@ def _get_window(
     dither: float,
     remove_dc_offset: bool,
     preemphasis_coefficient: float,
-) -> Tuple[Tensor, Tensor]:
+) -> tuple[Tensor, Tensor]:
     r"""Gets a window and its log energy
 
     Returns:
@@ -343,7 +342,7 @@ def get_mel_banks(
     vtln_warp_factor: float,
     device=None,
     dtype=None,
-) -> Tuple[Tensor, Tensor]:
+) -> tuple[Tensor, Tensor]:
     """
     Returns:
         (Tensor, Tensor): The tuple consists of ``bins`` (which is
@@ -524,18 +523,7 @@ def fbank(
     # size (num_mel_bins, padded_window_size // 2)
     # print(num_mel_bins, padded_window_size, sample_frequency, low_freq, high_freq, vtln_low, vtln_high, vtln_warp)
 
-    cache_key = "%s-%s-%s-%s-%s-%s-%s-%s-%s-%s" % (
-        num_mel_bins,
-        padded_window_size,
-        sample_frequency,
-        low_freq,
-        high_freq,
-        vtln_low,
-        vtln_high,
-        vtln_warp,
-        device,
-        dtype,
-    )
+    cache_key = f"{num_mel_bins}-{padded_window_size}-{sample_frequency}-{low_freq}-{high_freq}-{vtln_low}-{vtln_high}-{vtln_warp}-{device}-{dtype}"
     if cache_key not in cache:
         mel_energies = get_mel_banks(
             num_mel_bins,

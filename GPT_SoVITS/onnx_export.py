@@ -1,3 +1,5 @@
+import contextlib
+
 import torch
 import torchaudio
 from AR.models.t2s_lightning_module_onnx import Text2SemanticLightningModule
@@ -343,10 +345,8 @@ def export(vits_path, gpt_path, project_name, vits_model="v2"):
     ref_audio_16k = torchaudio.functional.resample(ref_audio, 48000, 16000).float()
     ref_audio_sr = torchaudio.functional.resample(ref_audio, 48000, vits.hps.data.sampling_rate).float()
 
-    try:
+    with contextlib.suppress(Exception):
         os.mkdir(f"onnx/{project_name}")
-    except:
-        pass
 
     ssl_content = ssl(ref_audio_16k).float()
 
@@ -381,10 +381,8 @@ def export(vits_path, gpt_path, project_name, vits_model="v2"):
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(Exception):
         os.mkdir("onnx")
-    except:
-        pass
 
     gpt_path = "GPT_weights/nahida-e25.ckpt"
     vits_path = "SoVITS_weights/nahida_e30_s3930.pth"

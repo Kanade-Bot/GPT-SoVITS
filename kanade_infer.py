@@ -8,6 +8,7 @@ kanade_v2 存档选型推理脚本：
 """
 
 import argparse
+import contextlib
 import glob
 import os
 import re
@@ -28,9 +29,12 @@ TESTS = [
 
 
 def wav_duration(path):
+    """音频时长（秒）；文件读不出来时返回 None。"""
     import soundfile as sf
 
-    return sf.info(path).duration
+    with contextlib.suppress(Exception):
+        return sf.info(path).duration
+    return None
 
 
 def pick_ref():
@@ -41,14 +45,11 @@ def pick_ref():
         parts = line.split("|")
         if len(parts) != 4:
             continue
-        wav, spk, lang, text = parts
+        wav, _spk, _lang, text = parts
         if not os.path.exists(wav):
             continue
-        try:
-            dur = wav_duration(wav)
-        except Exception:
-            continue
-        if not (3.0 <= dur <= 6.0):
+        dur = wav_duration(wav)
+        if dur is None or not (3.0 <= dur <= 6.0):
             continue
         if len(text) < 12:  # 太短没有韵律信息
             continue
@@ -113,7 +114,7 @@ def main():
         combos = [
             ("baseline", "", ""),
         ]
-        combos += [("gpte%d_sovitse%d" % (epoch_of_gpt(g), epoch_of_sovits(s)), g, s) for g in gpts for s in sovits]
+        combos += [(f"gpte{epoch_of_gpt(g)}_sovitse{epoch_of_sovits(s)}", g, s) for g in gpts for s in sovits]
 
     cfg_dict = dict(base)
     first = combos[0]

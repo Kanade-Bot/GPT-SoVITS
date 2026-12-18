@@ -11,6 +11,9 @@ from tools.portable_runtime import activate as activate_portable_runtime
 
 activate_portable_runtime(change_cwd=True)
 
+import contextlib
+import functools
+import operator
 import os
 
 import psutil
@@ -250,7 +253,7 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
     path_sovits = pretrained_sovits_name[model_version]
     is_exist = os.path.exists(path_sovits)
     if if_lora_v3 == True and is_exist == False:
-        info = path_sovits + "SoVITS %s" % model_version + i18n("底模缺失，无法加载相应 LoRA 权重")
+        info = path_sovits + f"SoVITS {model_version}" + i18n("底模缺失，无法加载相应 LoRA 权重")
         gr.Warning(info)
         raise FileExistsError(info)
     dict_language = dict_language_v1 if version == "v1" else dict_language_v2
@@ -332,10 +335,8 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
             **hps.model,
         )
     if "pretrained" not in sovits_path:
-        try:
+        with contextlib.suppress(Exception):
             del vq_model.enc_q
-        except:
-            pass
     if is_half == True:
         vq_model = vq_model.half().to(device)
     else:
@@ -343,12 +344,12 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
     vq_model.eval()
     if if_lora_v3 == False:
         print(
-            "loading sovits_%s" % model_version,
+            f"loading sovits_{model_version}",
             vq_model.load_state_dict(dict_s2["weight"], strict=False),
         )
     else:
         print(
-            "loading sovits_%spretrained_G" % model_version,
+            f"loading sovits_{model_version}pretrained_G",
             vq_model.load_state_dict(load_sovits_new(path_sovits)["weight"], strict=False),
         )
         lora_rank = dict_s2["lora_rank"]
@@ -359,7 +360,7 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
             init_lora_weights=True,
         )
         vq_model.cfm = get_peft_model(vq_model.cfm, lora_config)
-        print("loading sovits_%s_lora%s" % (model_version, lora_rank))
+        print(f"loading sovits_{model_version}_lora{lora_rank}")
         vq_model.load_state_dict(dict_s2["weight"], strict=False)
         vq_model.cfm = vq_model.cfm.merge_and_unload()
         # torch.save(vq_model.state_dict(),"merge_win.pth")
@@ -396,10 +397,8 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
         f.write(json.dumps(data))
 
 
-try:
+with contextlib.suppress(Exception):
     next(change_sovits_weights(sovits_path))
-except:
-    pass
 
 
 def change_gpt_weights(gpt_path):
@@ -442,10 +441,8 @@ def clean_hifigan_model():
     if hifigan_model:
         hifigan_model = hifigan_model.cpu()
         hifigan_model = None
-        try:
+        with contextlib.suppress(Exception):
             torch.cuda.empty_cache()
-        except:
-            pass
 
 
 def clean_bigvgan_model():
@@ -453,10 +450,8 @@ def clean_bigvgan_model():
     if bigvgan_model:
         bigvgan_model = bigvgan_model.cpu()
         bigvgan_model = None
-        try:
+        with contextlib.suppress(Exception):
             torch.cuda.empty_cache()
-        except:
-            pass
 
 
 def clean_sv_cn_model():
@@ -464,18 +459,16 @@ def clean_sv_cn_model():
     if sv_cn_model:
         sv_cn_model.embedding_model = sv_cn_model.embedding_model.cpu()
         sv_cn_model = None
-        try:
+        with contextlib.suppress(Exception):
             torch.cuda.empty_cache()
-        except:
-            pass
 
 
 def init_bigvgan():
-    global bigvgan_model, hifigan_model, sv_cn_model
+    global bigvgan_model
     from BigVGAN import bigvgan
 
     bigvgan_model = bigvgan.BigVGAN.from_pretrained(
-        "%s/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x" % (now_dir,),
+        f"{now_dir}/GPT_SoVITS/pretrained_models/models--nvidia--bigvgan_v2_24khz_100band_256x",
         use_cuda_kernel=False,
     )
     # remove weight norm in the model and set to eval mode
@@ -490,7 +483,7 @@ def init_bigvgan():
 
 
 def init_hifigan():
-    global hifigan_model, bigvgan_model, sv_cn_model, hifigan_version
+    global hifigan_model, hifigan_version
     clean_hifigan_model()
     hifigan_model = Generator(
         initial_channel=100,
@@ -506,7 +499,7 @@ def init_hifigan():
     hifigan_model.eval()
     hifigan_model.remove_weight_norm()
     state_dict_g = torch.load(
-        "%s/GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth" % (now_dir,),
+        f"{now_dir}/GPT_SoVITS/pretrained_models/gsv-v4-pretrained/vocoder.pth",
         map_location="cpu",
         weights_only=False,
     )
@@ -524,7 +517,7 @@ from sv import SV
 
 
 def init_sv_cn():
-    global hifigan_model, bigvgan_model, sv_cn_model
+    global sv_cn_model
     sv_cn_model = SV(device, is_half)
     clean_bigvgan_model()
     clean_hifigan_model()
@@ -544,11 +537,11 @@ resampy_filter_cache = {}
 
 
 def _resampy_gpu_filter(sr0, sr1, device):
-    key = "%s-%s-%s" % (sr0, sr1, str(device))
+    key = f"{sr0}-{sr1}-{device!s}"
     if key not in resampy_filter_cache:
         import resampy
 
-        interp_win, precision, rolloff = resampy.filters.get_filter("kaiser_best")
+        interp_win, precision, _rolloff = resampy.filters.get_filter("kaiser_best")
         interp_win = torch.from_numpy(interp_win.astype(np.float32)).to(device)
         interp_delta = torch.diff(interp_win, append=interp_win[-1:])
         resampy_filter_cache[key] = (interp_win, interp_delta, int(precision))
@@ -604,8 +597,7 @@ def resample(audio_tensor, sr0, sr1, device, match_librosa=False):
                 audio_tensor[:, right_idx] * right.unsqueeze(0)
             ).sum(-1)
         return out
-    global resample_transform_dict
-    key = "%s-%s-%s" % (sr0, sr1, str(device))
+    key = f"{sr0}-{sr1}-{device!s}"
     if key not in resample_transform_dict:
         resample_transform_dict[key] = torchaudio.transforms.Resample(sr0, sr1).to(device)
     return resample_transform_dict[key](audio_tensor)
@@ -739,10 +731,11 @@ def get_phones_and_bert(text, language, version, final=False):
             textlist.append(tmp["text"])
     else:
         for tmp in LangSegmenter.getTexts(text):
-            if langlist:
-                if (tmp["lang"] == "en" and langlist[-1] == "en") or (tmp["lang"] != "en" and langlist[-1] != "en"):
-                    textlist[-1] += tmp["text"]
-                    continue
+            if langlist and (
+                (tmp["lang"] == "en" and langlist[-1] == "en") or (tmp["lang"] != "en" and langlist[-1] != "en")
+            ):
+                textlist[-1] += tmp["text"]
+                continue
             if tmp["lang"] == "en":
                 langlist.append(tmp["lang"])
             else:
@@ -762,7 +755,7 @@ def get_phones_and_bert(text, language, version, final=False):
         norm_text_list.append(norm_text)
         bert_list.append(bert)
     bert = torch.cat(bert_list, dim=1)
-    phones = sum(phones_list, [])
+    phones = functools.reduce(operator.iadd, phones_list, [])
     norm_text = "".join(norm_text_list)
 
     if not final and len(phones) < 6:
@@ -907,7 +900,7 @@ def get_tts_wav(
     use_flash_attention=True,
     cfg_rate=None,
 ):
-    global cache, t2s_model_cudagraph
+    global t2s_model_cudagraph
     if sample_steps is None:
         sample_steps = 32 if model_version == "v3" else 8
     if cfg_rate is None:
@@ -993,7 +986,7 @@ def get_tts_wav(
     audio_opt = []
     ###s2v3暂不支持ref_free
     if not ref_free:
-        phones1, bert1, norm_text1 = get_phones_and_bert(prompt_text, prompt_language, version)
+        phones1, bert1, _norm_text1 = get_phones_and_bert(prompt_text, prompt_language, version)
 
     prepared_texts = []
     for i_text, text in enumerate(texts):
@@ -1080,7 +1073,7 @@ def get_tts_wav(
                         refers.append(refer)
                         if is_v2pro:
                             sv_emb.append(sv_cn_model.compute_embedding3(audio_tensor))
-                    except:
+                    except Exception:
                         traceback.print_exc()
             if len(refers) == 0:
                 refers, audio_tensor = get_spepc(hps, ref_wav_path, dtype, device, is_v2pro)
@@ -1168,7 +1161,7 @@ def get_tts_wav(
         audio_opt.append(zero_wav_torch)  # zero_wav
         t4 = ttime()
         t.extend([0, 0, t4 - t3])
-    print("%.3f\t%.3f\t%.3f\t%.3f" % (t[0], sum(t[1::3]), sum(t[2::3]), sum(t[3::3])))
+    print(f"{t[0]:.3f}\t{sum(t[1::3]):.3f}\t{sum(t[2::3]):.3f}\t{sum(t[3::3]):.3f}")
     audio_opt = torch.cat(audio_opt, 0)  # np.concatenate
     if model_version in {"v1", "v2", "v2Pro", "v2ProPlus"}:
         opt_sr = 32000
@@ -1248,7 +1241,7 @@ def cut2(inp):
 
 def cut3(inp):
     inp = inp.strip("\n")
-    opts = ["%s" % item for item in inp.strip("。").split("。")]
+    opts = [f"{item}" for item in inp.strip("。").split("。")]
     opts = [item for item in opts if not set(item).issubset(punctuation)]
     return "\n".join(opts)
 
@@ -1456,7 +1449,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
                     value=False,
                     interactive=True,
                     show_label=True,
-                    visible=not model_version != "v3",
+                    visible=model_version == "v3",
                 )
         gr.Markdown(html_center(i18n("*请填写需要合成的目标文本和语种模式"), "h3"))
         with gr.Row():

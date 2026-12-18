@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import threading
 import time
@@ -8,7 +9,7 @@ from collections import deque
 from importlib import import_module
 from inspect import signature
 from queue import Empty, SimpleQueue
-from typing import Literal, Optional, Union
+from typing import Literal
 
 import torch
 from rich.progress import BarColumn, Progress, TextColumn
@@ -58,7 +59,7 @@ class T2SEngine(T2SEngineProtocol):
         device: torch.device = cpu,
         dtype: torch.dtype = torch.float32,
         start_background: bool = True,
-        use_cuda_graph: Optional[bool] = None,
+        use_cuda_graph: bool | None = None,
         *args,
         **kwds,
     ) -> None:
@@ -77,10 +78,10 @@ class T2SEngine(T2SEngineProtocol):
         )
 
         self.pending_requests: SimpleQueue[tuple[T2SRequest, T2SRequestHandle, bool]] = SimpleQueue()
-        self.handles: dict[Union[str, int], T2SRequestHandle] = {}
+        self.handles: dict[str | int, T2SRequestHandle] = {}
         self._stop_event = threading.Event()
         self._request_counter = 0
-        self._loop_thread: Optional[threading.Thread] = None
+        self._loop_thread: threading.Thread | None = None
 
         if start_background:
             self._loop_thread = threading.Thread(target=self._background_loop, daemon=True)
@@ -89,7 +90,7 @@ class T2SEngine(T2SEngineProtocol):
     def add_request(
         self,
         request: T2SRequest,
-        stream_interval: Optional[int] = None,
+        stream_interval: int | None = None,
         show_progress: bool = False,
     ) -> T2SRequestHandle:
         if stream_interval is not None:
@@ -155,10 +156,10 @@ class T2SEngine(T2SEngineProtocol):
     def _emit_stream(
         self,
         session: T2SSession,
-        tokens: Optional[list[torch.Tensor]],
+        tokens: list[torch.Tensor] | None,
         finished: bool = False,
-        result: Optional[T2SResult] = None,
-        exception: Optional[Exception] = None,
+        result: T2SResult | None = None,
+        exception: Exception | None = None,
     ):
         handle = self.handles.get(session.request_id)
         if handle is None:
@@ -196,7 +197,7 @@ class T2SEngine(T2SEngineProtocol):
     def _finalize_session(
         self,
         session: T2SSession,
-        exception: Optional[Exception] = None,
+        exception: Exception | None = None,
         cancelled: bool = False,
     ):
         request = session.request
@@ -229,15 +230,13 @@ class T2SEngine(T2SEngineProtocol):
         )
 
         if session.progress_task is not None and session.progress is not None:
-            try:
+            with contextlib.suppress(Exception):
                 session.progress.update(
                     session.progress_task,
                     completed=session.progress.tasks[session.progress_task].total,
                 )
                 session.progress.remove_task(session.progress_task)
                 session.progress.stop()
-            except Exception:
-                pass
             session.progress = None
 
     def _drain_new_requests(self) -> bool:
@@ -308,10 +307,9 @@ class T2SEngine(T2SEngineProtocol):
                         self.model_runner.unbind_session(session)
                     self._finalize_session(session, RuntimeError("T2S request cancelled"), cancelled=True)
 
-            if not self.model_runner.bound_sessions:
-                if not self.waiting_bind:
-                    time.sleep(0.001)
-                    continue
+            if not self.model_runner.bound_sessions and not self.waiting_bind:
+                time.sleep(0.001)
+                continue
 
             try:
                 finished_sessions = self.model_runner.decode_step()
@@ -338,8 +336,8 @@ class T2SEngine(T2SEngineProtocol):
         weights_path: os.PathLike,
         max_batch_size: int = 1,
         backend: str = "Flash-Attn-Varlen-CUDAGraph",
-        quantize_mode: Optional[Literal["Int8", "FP8", "FP8_E4M3FN"]] = None,
-        max_seq_length: Optional[int] = None,
+        quantize_mode: Literal["Int8", "FP8", "FP8_E4M3FN"] | None = None,
+        max_seq_length: int | None = None,
     ) -> T2SDecoderABC:
         logger.info(f"Loading Text2Semantic Weights from {weights_path} with {backend} Backend")
         module_path = f".backends.{backend.lower().replace('-', '_').replace('cudagraph', 'cuda_graph')}"

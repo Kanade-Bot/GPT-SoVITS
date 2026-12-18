@@ -4,6 +4,7 @@ import os
 if "_CUDA_VISIBLE_DEVICES" in os.environ:
     os.environ["CUDA_VISIBLE_DEVICES"] = os.environ["_CUDA_VISIBLE_DEVICES"]
 import argparse
+import contextlib
 import logging
 import platform
 from pathlib import Path
@@ -17,6 +18,7 @@ from pytorch_lightning.callbacks import ModelCheckpoint
 from pytorch_lightning.loggers import TensorBoardLogger  # WandbLogger
 from pytorch_lightning.strategies import DDPStrategy
 
+logger = logging.getLogger(__name__)
 logging.getLogger("numba").setLevel(logging.WARNING)
 logging.getLogger("matplotlib").setLevel(logging.WARNING)
 torch.set_float32_matmul_precision("high")
@@ -55,10 +57,8 @@ class my_model_ckpt(ModelCheckpoint):
                 self._save_topk_checkpoint(trainer, monitor_candidates)
                 if self.if_save_latest == True:
                     for name in to_clean:
-                        try:
-                            os.remove("%s/%s" % (self.dirpath, name))
-                        except:
-                            pass
+                        with contextlib.suppress(Exception):
+                            os.remove(f"{self.dirpath}/{name}")
                 if self.if_save_every_weights == True:
                     to_save_od = OrderedDict()
                     to_save_od["weight"] = OrderedDict()
@@ -72,12 +72,7 @@ class my_model_ckpt(ModelCheckpoint):
                     if os.environ.get("LOCAL_RANK", "0") == "0":
                         my_save(
                             to_save_od,
-                            "%s/%s-e%s.ckpt"
-                            % (
-                                self.half_weights_save_dir,
-                                self.exp_name,
-                                trainer.current_epoch + 1,
-                            ),
+                            f"{self.half_weights_save_dir}/{self.exp_name}-e{trainer.current_epoch + 1}.ckpt",
                         )
             self._save_last_checkpoint(trainer, monitor_candidates)
 
@@ -167,5 +162,6 @@ if __name__ == "__main__":
     # parser.add_argument('--output_dir',type=str,default='/liujing04/gpt_logs/s1/xuangou_ft',help='directory to save the results')
 
     args = parser.parse_args()
-    logging.info(str(args))
+    logging.basicConfig()
+    logger.info(args)
     main(args)

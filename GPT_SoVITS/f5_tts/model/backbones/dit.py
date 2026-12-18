@@ -40,7 +40,7 @@ class TextEmbedding(nn.Module):
         else:
             self.extra_modeling = False
 
-    def forward(self, text: int["b nt"], seq_len, drop_text=False):  # noqa: F722
+    def forward(self, text: int["b nt"], seq_len, drop_text=False):
         batch, _text_len = text.shape[0], text.shape[1]
 
         if drop_text:  # cfg for text
@@ -72,7 +72,7 @@ class InputEmbedding(nn.Module):
         self.proj = nn.Linear(mel_dim * 2 + text_dim, out_dim)
         self.conv_pos_embed = ConvPositionEmbedding(dim=out_dim)
 
-    def forward(self, x: float["b n d"], cond: float["b n d"], text_embed: float["b n d"], drop_audio_cond=False):  # noqa: F722
+    def forward(self, x: float["b n d"], cond: float["b n d"], text_embed: float["b n d"], drop_audio_cond=False):
         if drop_audio_cond:  # cfg for cond audio
             cond = torch.zeros_like(cond)
 
@@ -150,17 +150,17 @@ class DiT(nn.Module):
 
     def forward(  # x, prompt_x, x_lens, t, style,cond
         self,  # d is channel,n is T
-        x0: float["b n d"],  # nosied input audio  # noqa: F722
-        cond0: float["b n d"],  # masked cond audio  # noqa: F722
+        x0: float["b n d"],  # nosied input audio
+        cond0: float["b n d"],  # masked cond audio
         x_lens,
-        time: float["b"] | float[""],  # time step  # noqa: F821 F722
+        time: torch.Tensor,  # time step
         dt_base_bootstrap=None,
-        text0=None,  # : int["b nt"]  # noqa: F722#####condition feature
+        text0=None,  # : int["b nt"]  #####condition feature
         use_grad_ckpt=False,  # bool
         ###no-use
         drop_audio_cond=False,  # cfg for cond audio
         drop_text=False,  # cfg for text
-        # mask: bool["b n"] | None = None,  # noqa: F722
+        # mask: bool["b n"] | None = None,
         infer=False,  # bool
         text_cache=None,  # torch tensor as text_embed
         dt_cache=None,  # torch tensor as dt
@@ -200,28 +200,18 @@ class DiT(nn.Module):
                 x = x_f + dbcache.mid_residual(dbcache_branch)
                 dbcache.on_hit(dbcache_branch)
                 if dbcache.trace:
+                    branch = dbcache.branch(dbcache_branch)
                     print(
-                        "[dbcache] step=%d HIT  fd=%.5f (hits=%d misses=%d)"
-                        % (
-                            dbcache.step,
-                            fd,
-                            dbcache.branch(dbcache_branch).hits,
-                            dbcache.branch(dbcache_branch).misses,
-                        ),
+                        f"[dbcache] step={dbcache.step} HIT  fd={fd:.5f} (hits={branch.hits} misses={branch.misses})",
                         flush=True,
                     )
             else:
                 x = self.run_blocks(x_f, t, mask, rope, fn, self.depth, use_grad_ckpt)
                 dbcache.on_miss(dbcache_branch, x, x_f)
                 if dbcache.trace:
+                    branch = dbcache.branch(dbcache_branch)
                     print(
-                        "[dbcache] step=%d MISS fd=%.5f (hits=%d misses=%d)"
-                        % (
-                            dbcache.step,
-                            fd,
-                            dbcache.branch(dbcache_branch).hits,
-                            dbcache.branch(dbcache_branch).misses,
-                        ),
+                        f"[dbcache] step={dbcache.step} MISS fd={fd:.5f} (hits={branch.hits} misses={branch.misses})",
                         flush=True,
                     )
 

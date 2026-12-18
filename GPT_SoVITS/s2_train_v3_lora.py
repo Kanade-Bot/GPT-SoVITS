@@ -148,7 +148,7 @@ def _run(rank, n_gpus, hps, use_ddp):
         train_dataset,
         **loader_kwargs,
     )
-    save_root = "%s/logs_s2_%s_lora_%s" % (hps.data.exp_dir, hps.model.version, hps.train.lora_rank)
+    save_root = f"{hps.data.exp_dir}/logs_s2_{hps.model.version}_lora_{hps.train.lora_rank}"
     os.makedirs(save_root, exist_ok=True)
     lora_rank = int(hps.train.lora_rank)
     lora_config = LoraConfig(
@@ -196,7 +196,7 @@ def _run(rank, n_gpus, hps, use_ddp):
         )
         epoch_str += 1
         global_step = (epoch_str - 1) * len(train_loader)
-    except:  # 如果首次不能加载，加载pretrain
+    except Exception:  # 如果首次不能加载，加载pretrain
         # traceback.print_exc()
         epoch_str = 1
         global_step = 0
@@ -207,9 +207,9 @@ def _run(rank, n_gpus, hps, use_ddp):
             and os.path.exists(hps.train.pretrained_s2G)
         ):
             if rank == 0:
-                logger.info("loaded pretrained %s" % hps.train.pretrained_s2G)
+                logger.info(f"loaded pretrained {hps.train.pretrained_s2G}")
             print(
-                "loaded pretrained %s" % hps.train.pretrained_s2G,
+                f"loaded pretrained {hps.train.pretrained_s2G}",
                 net_g.load_state_dict(
                     torch.load(hps.train.pretrained_s2G, map_location="cpu", weights_only=False)["weight"],
                     strict=False,
@@ -234,7 +234,7 @@ def _run(rank, n_gpus, hps, use_ddp):
     scaler = GradScaler(enabled=hps.train.fp16_run)
 
     net_d = optim_d = scheduler_d = None
-    print("start training from epoch %s" % epoch_str)
+    print(f"start training from epoch {epoch_str}")
     for epoch in range(epoch_str, hps.train.epochs + 1):
         if rank == 0:
             train_and_evaluate(
@@ -268,12 +268,12 @@ def _run(rank, n_gpus, hps, use_ddp):
 
 
 def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loaders, logger, writers):
-    net_g, net_d = nets
-    optim_g, optim_d = optims
+    net_g, _net_d = nets
+    optim_g, _optim_d = optims
     # scheduler_g, scheduler_d = schedulers
-    train_loader, eval_loader = loaders
+    train_loader, _eval_loader = loaders
     if writers is not None:
-        writer, writer_eval = writers
+        writer, _writer_eval = writers
 
     train_loader.batch_sampler.set_epoch(epoch)
     global global_step
@@ -333,19 +333,18 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
         scaler.step(optim_g)
         scaler.update()
 
-        if rank == 0:
-            if global_step % hps.train.log_interval == 0:
-                lr = optim_g.param_groups[0]["lr"]
-                losses = [cfm_loss]
-                logger.info(f"Train Epoch: {epoch} [{100.0 * batch_idx / len(train_loader):.0f}%]")
-                logger.info([x.item() for x in losses] + [global_step, lr])
+        if rank == 0 and global_step % hps.train.log_interval == 0:
+            lr = optim_g.param_groups[0]["lr"]
+            losses = [cfm_loss]
+            logger.info(f"Train Epoch: {epoch} [{100.0 * batch_idx / len(train_loader):.0f}%]")
+            logger.info([x.item() for x in losses] + [global_step, lr])
 
-                scalar_dict = {"loss/g/total": loss_gen_all, "learning_rate": lr, "grad_norm_g": grad_norm_g}
-                utils.summarize(
-                    writer=writer,
-                    global_step=global_step,
-                    scalars=scalar_dict,
-                )
+            scalar_dict = {"loss/g/total": loss_gen_all, "learning_rate": lr, "grad_norm_g": grad_norm_g}
+            utils.summarize(
+                writer=writer,
+                global_step=global_step,
+                scalars=scalar_dict,
+            )
 
         global_step += 1
     if epoch % hps.train.save_every_epoch == 0 and rank == 0:
@@ -376,22 +375,16 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
                 #     print(key)
                 if key not in no_grad_names:
                     sim_ckpt[key] = ckpt[key].half().cpu()
-            logger.info(
-                "saving ckpt %s_e%s:%s"
-                % (
-                    hps.name,
-                    epoch,
-                    savee(
-                        sim_ckpt,
-                        hps.name + "_e%s_s%s_l%s" % (epoch, global_step, lora_rank),
-                        epoch,
-                        global_step,
-                        hps,
-                        model_version=hps.model.version,
-                        lora_rank=lora_rank,
-                    ),
-                )
+            info = savee(
+                sim_ckpt,
+                hps.name + f"_e{epoch}_s{global_step}_l{lora_rank}",
+                epoch,
+                global_step,
+                hps,
+                model_version=hps.model.version,
+                lora_rank=lora_rank,
             )
+            logger.info(f"saving ckpt {hps.name}_e{epoch}:{info}")
 
     if rank == 0:
         logger.info(f"====> Epoch: {epoch}")

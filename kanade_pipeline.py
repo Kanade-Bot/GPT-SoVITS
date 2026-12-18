@@ -66,7 +66,7 @@ def run(script, extra_env=None, step=""):
     if extra_env:
         env.update(extra_env)
     print(f"\n===== [{step}] {PY} -s {script} =====", flush=True)
-    p = subprocess.run([PY, "-s", script], cwd=NOW_DIR, env=env)
+    p = subprocess.run([PY, "-s", script], cwd=NOW_DIR, env=env, check=False)
     if p.returncode != 0:
         sys.exit(f"[FAIL] {step} 退出码 {p.returncode}")
     print(f"[OK] {step}", flush=True)
@@ -137,7 +137,7 @@ def check_train_inputs():
     ]
     missing = [x for x in need if not os.path.exists(x)]
     if missing:
-        sys.exit("[FAIL] 缺少训练前置文件: %s" % missing)
+        sys.exit(f"[FAIL] 缺少训练前置文件: {missing}")
     print("[OK] 训练前置文件齐全:", need, flush=True)
 
 
@@ -158,9 +158,9 @@ def step_gpt_train():
     data["train"]["if_dpo"] = False
     data["train"]["half_weights_save_dir"] = "GPT_weights_v2"
     data["train"]["exp_name"] = EXP_NAME
-    data["train_semantic_path"] = "%s/6-name2semantic.tsv" % S_DIR
-    data["train_phoneme_path"] = "%s/2-name2text.txt" % S_DIR
-    data["output_dir"] = "%s/logs_s1_%s" % (S_DIR, VERSION)
+    data["train_semantic_path"] = f"{S_DIR}/6-name2semantic.tsv"
+    data["train_phoneme_path"] = f"{S_DIR}/2-name2text.txt"
+    data["output_dir"] = f"{S_DIR}/logs_s1_{VERSION}"
     tmp_dir = os.path.join(NOW_DIR, "TEMP")
     os.makedirs(tmp_dir, exist_ok=True)
     cfg = os.path.join(tmp_dir, "tmp_s1.yaml")
@@ -169,7 +169,7 @@ def step_gpt_train():
     env = base_env()
     env["hz"] = "25hz"
     print(f"\n===== [1Bb GPT训练] config={cfg} =====", flush=True)
-    p = subprocess.run([PY, "-s", "GPT_SoVITS/s1_train.py", "--config_file", cfg], cwd=NOW_DIR, env=env)
+    p = subprocess.run([PY, "-s", "GPT_SoVITS/s1_train.py", "--config_file", cfg], cwd=NOW_DIR, env=env, check=False)
     if p.returncode != 0:
         sys.exit(f"[FAIL] GPT 训练退出码 {p.returncode}")
     print("[OK] GPT 训练完成", flush=True)
@@ -178,7 +178,7 @@ def step_gpt_train():
 def step_sovits_train():
     """1Ba SoVITS 训练（= webui open1Ba, batch8/epoch8/每2存档/文本lr权重0.4）"""
     check_train_inputs()
-    os.makedirs(os.path.join(S_DIR, "logs_s2_%s" % VERSION), exist_ok=True)
+    os.makedirs(os.path.join(S_DIR, f"logs_s2_{VERSION}"), exist_ok=True)
     with open("GPT_SoVITS/configs/s2.json") as f:
         data = json.loads(f.read())
     data["train"]["batch_size"] = BATCH_SIZE
@@ -205,7 +205,7 @@ def step_sovits_train():
         f.write(json.dumps(data))
     env = base_env()
     print(f"\n===== [1Ba SoVITS训练] config={cfg} =====", flush=True)
-    p = subprocess.run([PY, "-s", "GPT_SoVITS/s2_train.py", "--config", cfg], cwd=NOW_DIR, env=env)
+    p = subprocess.run([PY, "-s", "GPT_SoVITS/s2_train.py", "--config", cfg], cwd=NOW_DIR, env=env, check=False)
     if p.returncode != 0:
         sys.exit(f"[FAIL] SoVITS 训练退出码 {p.returncode}")
     print("[OK] SoVITS 训练完成", flush=True)

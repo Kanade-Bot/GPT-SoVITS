@@ -24,6 +24,7 @@ import os
 import sys
 import time
 import uuid
+from pathlib import Path
 
 import websockets
 
@@ -61,13 +62,13 @@ class MockGateway:
             await ws.close(code=4404, reason="bad path")
             return
         auth = headers.get("Authorization", "")
-        if auth != "Bearer %s" % self.args.token:
+        if auth != f"Bearer {self.args.token}":
             await ws.close(code=4401, reason="unauthorized")
             return
         log.info("节点接入：%s", path)
 
         hello = json.loads(await ws.recv())
-        assert hello["type"] == "node.hello", "期望 node.hello，收到 %s" % hello.get("type")
+        assert hello["type"] == "node.hello", f"期望 node.hello，收到 {hello.get('type')}"
         caps = hello["payload"]["capabilities"]
         log.info(
             "node.hello: node_id=%s protocol=%s path=%s",
@@ -121,7 +122,7 @@ class MockGateway:
         t0 = time.perf_counter()
         while True:
             if time.perf_counter() - t0 > timeout:
-                raise TimeoutError("请求 %s 等待 %s 超时" % (rid, want))
+                raise TimeoutError(f"请求 {rid} 等待 {want} 超时")
             raw = await ws.recv()
             if isinstance(raw, (bytes, bytearray)):
                 id_len = raw[0]
@@ -180,15 +181,13 @@ class MockGateway:
         if ok:
             meta, blob = st.tracks[0]
             path = os.path.join(self.args.out, "t1_mode0_final.wav")
-            with open(path, "wb") as f:
-                f.write(blob)
+            await asyncio.to_thread(Path(path).write_bytes, blob)
             ok = blob[:4] == b"RIFF" and meta["sample_rate"] in (24000, 32000)
             self.results.append(
                 (
                     "T1 mode0 非流式",
                     ok,
-                    "final轨 %dB sr=%s dur=%ss rtf=%s → %s"
-                    % (len(blob), meta["sample_rate"], st.done["duration_s"], st.done["rtf"], path),
+                    f"final轨 {len(blob)}B sr={meta['sample_rate']} dur={st.done['duration_s']}s rtf={st.done['rtf']} → {path}",
                 )
             )
         else:
@@ -196,7 +195,7 @@ class MockGateway:
                 (
                     "T1 mode0 非流式",
                     False,
-                    "tracks=%s err=%s" % ([(m and m.get("role")) for m, _ in st.tracks], st.err),
+                    f"tracks={[(m and m.get('role')) for m, _ in st.tracks]} err={st.err}",
                 )
             )
 
@@ -226,27 +225,21 @@ class MockGateway:
             (smeta, sbytes), (fmeta, fblob) = st.tracks
             spath = os.path.join(self.args.out, "t2_stream.pcm")
             fpath = os.path.join(self.args.out, "t2_final.wav")
-            with open(spath, "wb") as f:
-                f.write(sbytes)
-            with open(fpath, "wb") as f:
-                f.write(fblob)
+            await asyncio.to_thread(Path(spath).write_bytes, sbytes)
+            await asyncio.to_thread(Path(fpath).write_bytes, fblob)
             ok = smeta["format"] == "pcm" and fblob[:4] == b"RIFF" and smeta["sample_rate"] == fmeta["sample_rate"]
             self.results.append(
                 (
                     "T2 mode2 流式",
                     ok,
-                    "stream %dB + final %dB sr=%s dur=%ss rtf=%s"
-                    % (
-                        len(sbytes),
-                        len(fblob),
-                        fmeta["sample_rate"],
-                        st.done["duration_s"],
-                        st.done["rtf"],
+                    (
+                        f"stream {len(sbytes)}B + final {len(fblob)}B sr={fmeta['sample_rate']} "
+                        f"dur={st.done['duration_s']}s rtf={st.done['rtf']}"
                     ),
                 )
             )
         else:
-            self.results.append(("T2 mode2 流式", False, "tracks=%s err=%s" % (roles, st.err)))
+            self.results.append(("T2 mode2 流式", False, f"tracks={roles} err={st.err}"))
 
     async def t3_reject(self, ws):
         rid = "t3-" + uuid.uuid4().hex[:6]
@@ -263,7 +256,7 @@ class MockGateway:
             timeout=15,
         )
         ok = st.err is not None and st.err[0] == 1004
-        self.results.append(("T3 大写语言拒绝", ok, "code=%s msg=%s" % st.err if st.err else "no err"))
+        self.results.append(("T3 大写语言拒绝", ok, "code={} msg={}".format(*st.err) if st.err else "no err"))
 
     async def t4_cancel(self, ws):
         rid = "t4-" + uuid.uuid4().hex[:6]
@@ -313,7 +306,7 @@ class MockGateway:
             pass
         except websockets.ConnectionClosed:
             pass
-        self.results.append(("T4 取消 ack", ok, "cancel.ack=%s" % st.acked_cancel))
+        self.results.append(("T4 取消 ack", ok, f"cancel.ack={st.acked_cancel}"))
 
     # ------------------------------------------------------------------ #
     async def main(self):

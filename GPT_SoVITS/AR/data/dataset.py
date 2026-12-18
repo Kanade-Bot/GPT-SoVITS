@@ -4,7 +4,6 @@
 # sys.path.append("/data/docker/liujing04/gpt-vits/mq-vits-s1bert_no_bert")
 import os
 import traceback
-from typing import Dict, List
 
 import numpy as np
 import pandas as pd
@@ -18,7 +17,7 @@ from text import cleaned_text_to_sequence
 # from config import exp_dir
 
 
-def batch_sequences(sequences: List[np.array], axis: int = 0, pad_value: int = 0):
+def batch_sequences(sequences: list[np.array], axis: int = 0, pad_value: int = 0):
     seq = sequences[0]
     ndim = seq.ndim
     if axis < 0:
@@ -44,7 +43,7 @@ class Text2SemanticDataset(Dataset):
         self,
         phoneme_path: str,
         semantic_path: str,
-        max_sample: int = None,
+        max_sample: int | None = None,
         max_sec: int = 100,
         pad_val: int = 1024,
         # min value of phoneme/sec
@@ -61,11 +60,7 @@ class Text2SemanticDataset(Dataset):
         )
         # get dict
         self.path2 = phoneme_path  # "%s/2-name2text.txt"%exp_dir#phoneme_path
-        self.path3 = "%s/3-bert" % (
-            os.path.dirname(
-                phoneme_path,
-            )
-        )  # "%s/3-bert"%exp_dir#bert_dir
+        self.path3 = f"{os.path.dirname(phoneme_path)}/3-bert"  # "%s/3-bert"%exp_dir#bert_dir
         self.path6 = semantic_path  # "%s/6-name2semantic.tsv"%exp_dir#semantic_path
         if not os.path.exists(self.path2):
             raise FileNotFoundError(f"Phoneme data file not found: {self.path2}")
@@ -130,7 +125,7 @@ class Text2SemanticDataset(Dataset):
             item_name = self.semantic_data.iloc[i, 0]
             # print(self.phoneme_data)
             try:
-                phoneme, word2ph, text = self.phoneme_data[item_name]
+                phoneme, _word2ph, _text = self.phoneme_data[item_name]
             except Exception:
                 traceback.print_exc()
                 print(f'Warning: File "{item_name}" not in self.phoneme_data! Skipped. ')
@@ -152,7 +147,7 @@ class Text2SemanticDataset(Dataset):
 
             try:
                 phoneme_ids = cleaned_text_to_sequence(phoneme, version)
-            except:
+            except Exception:
                 traceback.print_exc()
                 print(f'Warning: Failed to convert phonemes to sequence for file "{item_name}"! Skipped. ')
                 num_not_in += 1
@@ -207,13 +202,13 @@ class Text2SemanticDataset(Dataset):
         # 345410 for LibriTTS
         print("dataset.__len__():", self.__len__())
 
-    def __get_item_names__(self) -> List[str]:
+    def __get_item_names__(self) -> list[str]:
         return self.item_names
 
     def __len__(self) -> int:
         return len(self.semantic_phoneme)
 
-    def __getitem__(self, idx: int) -> Dict:
+    def __getitem__(self, idx: int) -> dict:
         semantic_ids, phoneme_ids = self.semantic_phoneme[idx]
         item_name = self.item_names[idx]
         phoneme_ids_len = len(phoneme_ids)
@@ -221,7 +216,7 @@ class Text2SemanticDataset(Dataset):
         semantic_ids_len = len(semantic_ids)
 
         flag = 0
-        path_bert = "%s/%s.pt" % (self.path3, item_name)
+        path_bert = f"{self.path3}/{item_name}.pt"
         if os.path.exists(path_bert) == True:
             bert_feature = torch.load(path_bert, map_location="cpu")
         else:
@@ -251,12 +246,12 @@ class Text2SemanticDataset(Dataset):
         sec = 1.0 * len(semantic_ids) / self.hz
         return sec
 
-    def collate(self, examples: List[Dict]) -> Dict:
-        sample_index: List[int] = []
-        phoneme_ids: List[torch.Tensor] = []
-        phoneme_ids_lens: List[int] = []
-        semantic_ids: List[torch.Tensor] = []
-        semantic_ids_lens: List[int] = []
+    def collate(self, examples: list[dict]) -> dict:
+        sample_index: list[int] = []
+        phoneme_ids: list[torch.Tensor] = []
+        phoneme_ids_lens: list[int] = []
+        semantic_ids: list[torch.Tensor] = []
+        semantic_ids_lens: list[int] = []
         # return
 
         for item in examples:

@@ -1,3 +1,5 @@
+import functools
+import operator
 import os
 import re
 
@@ -12,10 +14,8 @@ from text.zh_normalization.text_normlization import TextNormalizer
 normalizer = lambda x: cn2an.transform(x, "an2cn")
 
 current_file_path = os.path.dirname(__file__)
-pinyin_to_symbol_map = {
-    line.split("\t")[0]: line.strip().split("\t")[1]
-    for line in open(os.path.join(current_file_path, "opencpop-strict.txt")).readlines()
-}
+with open(os.path.join(current_file_path, "opencpop-strict.txt")) as f:
+    pinyin_to_symbol_map = {line.split("\t")[0]: line.strip().split("\t")[1] for line in f}
 
 import logging
 
@@ -62,7 +62,7 @@ tone_modifier = ToneSandhi()
 
 def replace_punctuation(text):
     text = text.replace("嗯", "恩").replace("呣", "母")
-    pattern = re.compile("|".join(re.escape(p) for p in rep_map.keys()))
+    pattern = re.compile("|".join(re.escape(p) for p in rep_map))
 
     replaced_text = pattern.sub(lambda x: rep_map[x.group()], text)
 
@@ -206,8 +206,8 @@ def _g2p(segments):
                 initials.append(sub_initials)
                 finals.append(sub_finals)
                 # assert len(sub_initials) == len(sub_finals) == len(word)
-            initials = sum(initials, [])
-            finals = sum(finals, [])
+            initials = functools.reduce(operator.iadd, initials, [])
+            finals = functools.reduce(operator.iadd, finals, [])
             print("pypinyin结果", initials, finals)
         else:
             # g2pw采用整句推理（批量推理，逐句取结果）
@@ -245,8 +245,8 @@ def _g2p(segments):
                 initials.append(sub_initials)
                 finals.append(sub_finals)
 
-            initials = sum(initials, [])
-            finals = sum(finals, [])
+            initials = functools.reduce(operator.iadd, initials, [])
+            finals = functools.reduce(operator.iadd, finals, [])
             # print("g2pw结果",initials,finals)
 
         for c, v in zip(initials, finals):
@@ -271,7 +271,7 @@ def _g2p(segments):
                         "iou": "iu",
                         "uen": "un",
                     }
-                    if v_without_tone in v_rep_map.keys():
+                    if v_without_tone in v_rep_map:
                         pinyin = c + v_rep_map[v_without_tone]
                 else:
                     # 单音节
@@ -281,7 +281,7 @@ def _g2p(segments):
                         "in": "yin",
                         "u": "wu",
                     }
-                    if pinyin in pinyin_rep_map.keys():
+                    if pinyin in pinyin_rep_map:
                         pinyin = pinyin_rep_map[pinyin]
                     else:
                         single_rep_map = {
@@ -290,10 +290,10 @@ def _g2p(segments):
                             "i": "y",
                             "u": "w",
                         }
-                        if pinyin[0] in single_rep_map.keys():
+                        if pinyin[0] in single_rep_map:
                             pinyin = single_rep_map[pinyin[0]] + pinyin[1:]
 
-                assert pinyin in pinyin_to_symbol_map.keys(), (pinyin, seg, raw_pinyin)
+                assert pinyin in pinyin_to_symbol_map, (pinyin, seg, raw_pinyin)
                 new_c, new_v = pinyin_to_symbol_map[pinyin].split(" ")
                 new_v = new_v + tone
                 phone = [new_c, new_v]
@@ -305,7 +305,7 @@ def _g2p(segments):
 
 def replace_punctuation_with_en(text):
     text = text.replace("嗯", "恩").replace("呣", "母")
-    pattern = re.compile("|".join(re.escape(p) for p in rep_map.keys()))
+    pattern = re.compile("|".join(re.escape(p) for p in rep_map))
 
     replaced_text = pattern.sub(lambda x: rep_map[x.group()], text)
 

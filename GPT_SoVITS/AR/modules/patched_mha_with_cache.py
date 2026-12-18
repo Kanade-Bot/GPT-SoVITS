@@ -373,7 +373,7 @@ def multi_head_attention_forward_patched(
     #
 
     if need_weights:
-        B, Nt, E = q.shape
+        _B, _Nt, E = q.shape
         q_scaled = q / math.sqrt(E)
 
         assert not (is_causal and attn_mask is None), "FIXME: is_causal not implemented for need_weights"

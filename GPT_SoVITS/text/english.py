@@ -113,7 +113,7 @@ def replace_phs(phs):
     for ph in phs:
         if ph in symbols:
             phs_new.append(ph)
-        elif ph in rep_map.keys():
+        elif ph in rep_map:
             phs_new.append(rep_map[ph])
         else:
             print("ph not in symbols: ", ph)
@@ -233,7 +233,7 @@ def text_normalize(text):
     # todo: eng text normalize
 
     # 效果相同，和 chinese.py 保持一致
-    pattern = re.compile("|".join(re.escape(p) for p in rep_map.keys()))
+    pattern = re.compile("|".join(re.escape(p) for p in rep_map))
     text = pattern.sub(lambda x: rep_map[x.group()], text)
 
     text = unicode(text)
