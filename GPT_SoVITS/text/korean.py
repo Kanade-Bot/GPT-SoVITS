@@ -1,77 +1,43 @@
 # reference: https://github.com/ORI-Muchim/MB-iSTFT-VITS-Korean/blob/main/text/korean.py
 
-import importlib
-import os
 import re
 
 import ko_pron
+import mecab_ko
 from g2pk2 import G2p
 from jamo import h2j, j2hcj
 
-# 防止win下无法读取模型
-if os.name == "nt":
-    # g2pk2 在 Windows 上只认 eunjeon（PyPI 上仅有 cp36 的 wheel）。这里优先改用 python-mecab-ko：与
-    # Linux / macOS 相同的绑定，Windows 上有预编译 wheel（目前只到 cp312，见 pyproject 里的依赖条件）；
-    # 没装时才退回 eunjeon。
 
-    class win_G2p(G2p):
-        def check_mecab(self):
-            if importlib.util.find_spec("mecab") is not None:
-                return
-            if importlib.util.find_spec("eunjeon") is None:
-                raise ImportError(
-                    "Korean G2P on Windows needs python-mecab-ko (prebuilt wheels only for Python 3.11-3.12) or "
-                    "eunjeon; recreate the environment with `uv sync --python 3.12 --group <device group>`."
-                )
-            super().check_mecab()
-            spam_spec = importlib.util.find_spec("eunjeon")
-            non_found = spam_spec is None
-            if non_found:
-                print("you have to install eunjeon. install it...")
-            else:
-                installpath = spam_spec.submodule_search_locations[0]
-                if not (re.match(r"^[A-Za-z0-9_/\\:.\-]*$", installpath)):
-                    import sys
+class TaggerPos:
+    """g2pk2 需要的 `pos()`，实现在 mecab-ko 的 Tagger 上。
 
-                    from eunjeon import Mecab as _Mecab
+    g2pk2 自己去找的 `mecab` 模块是 python-mecab-ko（wheel 只到 cp312）。这里改用 mecab-ko：Windows / Linux /
+    macOS 的 cp39–cp315 都有预编译 wheel 并自带词典，但它只提供 SWIG 的 Tagger，没有 KoNLPy 风格的 MeCab 类。
+    """
 
-                    class Mecab(_Mecab):
-                        def get_dicpath(installpath):
-                            if not (re.match(r"^[A-Za-z0-9_/\\:.\-]*$", installpath)):
-                                import shutil
+    def __init__(self):
+        self._tagger = mecab_ko.Tagger()
 
-                                python_dir = os.getcwd()
-                                if installpath[: len(python_dir)].upper() == python_dir.upper():
-                                    dicpath = os.path.join(os.path.relpath(installpath, python_dir), "data", "mecabrc")
-                                else:
-                                    if not os.path.exists("TEMP"):
-                                        os.mkdir("TEMP")
-                                    if not os.path.exists(os.path.join("TEMP", "ko")):
-                                        os.mkdir(os.path.join("TEMP", "ko"))
-                                    if os.path.exists(os.path.join("TEMP", "ko", "ko_dict")):
-                                        shutil.rmtree(os.path.join("TEMP", "ko", "ko_dict"))
+    def pos(self, sentence):
+        result = []
+        node = self._tagger.parseToNode(sentence)
+        while node:
+            # 普通空格不会生成节点；不换行空格（U+00A0）会作为 SY 词符返回，必须保留。
+            is_boundary = node.stat in (mecab_ko.MECAB_BOS_NODE, mecab_ko.MECAB_EOS_NODE)
+            if not is_boundary:
+                result.append((node.surface, node.feature.split(",")[0]))
+            node = node.next
+        return result
 
-                                    shutil.copytree(
-                                        os.path.join(installpath, "data"), os.path.join("TEMP", "ko", "ko_dict")
-                                    )
-                                    dicpath = os.path.join("TEMP", "ko", "ko_dict", "mecabrc")
-                            else:
-                                dicpath = os.path.abspath(os.path.join(installpath, "data/mecabrc"))
-                            return dicpath
 
-                        def __init__(self, dicpath=get_dicpath(installpath)):
-                            super().__init__(dicpath=dicpath)
+class KoreanG2p(G2p):
+    """把 TaggerPos 交给 g2pk2，替换它自己的 mecab 查找（找不到时它会悄悄执行 pip install eunjeon）。"""
 
-                    sys.modules["eunjeon"].Mecab = Mecab
+    def check_mecab(self):
+        pass
 
-        def get_mecab(self):
-            if importlib.util.find_spec("mecab") is not None:
-                import mecab
-
-                return mecab.MeCab()
-            return super().get_mecab()
-
-    G2p = win_G2p
+    def get_mecab(self):
+        return TaggerPos()
 
 
 from text.symbols2 import symbols
@@ -303,7 +269,7 @@ def korean_to_lazy_ipa(text):
     return text
 
 
-_g2p = G2p()
+_g2p = KoreanG2p()
 
 
 def korean_to_ipa(text):

@@ -206,8 +206,8 @@ if ($DownloadUVR5) {
     }
 }
 
-# uv.lock covers Python 3.11-3.14. On 3.13+ python-mecab-ko is built from source, so Linux/macOS need
-# mecab-ko (mecab-config) installed first; Windows does not install that package.
+# uv.lock covers Python 3.11-3.14. pyopenjtalk and jieba-fast ship no wheels, so a C++ compiler and the Python
+# header files must be available; everything else, including the Korean front-end (mecab-ko), installs from wheels.
 $pyVersion = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
 if ($pyVersion -notin @("3.11", "3.12", "3.13", "3.14")) {
     Write-Host "Python 3.11 to 3.14 is required, but the active conda env has $pyVersion. Recreate it with: conda create -n GPTSoVits python=3.12" -ForegroundColor Red

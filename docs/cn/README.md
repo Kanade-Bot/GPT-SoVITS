@@ -52,10 +52,9 @@
 
 中国地区的用户可[点击此处](https://www.codewithgpu.com/i/RVC-Boss/GPT-SoVITS/GPT-SoVITS-Official)使用 AutoDL 云端镜像进行体验.
 
-支持 Python **3.11–3.14**，推荐 **3.12**（所有依赖都有预编译 wheel）。
-3.13 / 3.14 下，韩文前端依赖 `python-mecab-ko` 没有 wheel，会在安装时从源码编译，
-因此 Linux / macOS 需要先装好 [mecab-ko](https://bitbucket.org/eunjeon/mecab-ko)（提供 `mecab-config`）和 C++ 编译工具链。
-Windows 上 3.11 / 3.12 可直接使用韩文，3.13 / 3.14 需要手动编译一次（见[手动安装](#手动安装)一节的说明）。
+支持 Python **3.11–3.14**，推荐 **3.12**（下方安装命令使用的版本）。
+韩文前端（`mecab-ko`）在 Windows / Linux / macOS 上都直接安装预编译 wheel，词典随包自带，不需要在系统里另装 MeCab。
+只有 `pyopenjtalk` 和 `jieba-fast` 会在安装时从源码编译，需要 C++ 编译工具链和 Python 头文件（见[手动安装](#手动安装)）。
 
 ### 测试通过的环境
 
@@ -113,13 +112,9 @@ bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--downloa
 # Dependencies are declared in pyproject.toml and pinned in uv.lock.
 # Install uv first: https://docs.astral.sh/uv/getting-started/installation/
 # Python 3.11-3.14 (3.12 recommended). uv picks a suitable Python by itself; pass e.g. "--python 3.12" to choose one.
-# Python 3.13 / 3.14 on Linux / macOS: python-mecab-ko is built from source, so install mecab-ko first, e.g.
-#   sudo apt install build-essential
-#   curl -sSL -o mecab-ko.tar.gz https://bitbucket.org/eunjeon/mecab-ko/downloads/mecab-0.996-ko-0.9.2.tar.gz
-#   mkdir mecab-ko && tar xzf mecab-ko.tar.gz -C mecab-ko --strip-components=1 && cd mecab-ko
-#   ./configure --enable-utf8-only && make -j"$(nproc)" && sudo make install && sudo ldconfig
-#   (if bitbucket.org is unreachable: https://github.com/jonghwanhyeon/mecab-ko/archive/refs/tags/0.996-ko-0.9.2.tar.gz)
-#   macOS: brew install mecab-ko
+# pyopenjtalk and jieba-fast ship no wheels, so installing them takes a C++ compiler and the Python header files
+# (a system Python needs its -dev package, e.g. `sudo apt install build-essential python3-dev`; Pythons installed by
+# uv include the headers). The Korean front-end (mecab-ko) installs from a wheel with its dictionary bundled.
 # Then sync exactly ONE device group into .venv/:
 uv sync --group cpu     # CPU only (Linux / macOS / Windows)
 uv sync --group cu132   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
@@ -129,26 +124,6 @@ uv sync --group cu128   # NVIDIA GPU, legacy option (PyTorch 2.11)
 .venv/bin/python webui.py        # Linux / macOS
 .venv/Scripts/python webui.py    # Windows
 ```
-
-##### Windows + Python 3.13 / 3.14 下启用韩文
-
-`python-mecab-ko` 没有 Python 3.13+ 的 Windows wheel，所以这种组合下不会安装它：选韩文合成时会报 `ImportError`，其他语言不受影响。
-要启用韩文，需要从源码手动编译一次（在仓库根目录执行；需要 Visual Studio C++ 生成工具，与 `pyopenjtalk`、`jieba-fast` 相同）：
-
-```pwsh
-# 1) mecab-ko for Windows: mecab.h, libmecab.lib and libmecab.dll must live in C:\mecab (hard-coded in python-mecab-ko's setup.py).
-#    This is the prebuilt archive the official wheels are built against (an arm64 variant is in the same release).
-New-Item -ItemType Directory -Force C:\mecab | Out-Null
-curl.exe -sSL -o libmecab.zip https://github.com/jonghwanhyeon/mecab-ko/releases/download/0.996-ko-0.9.2/libmecab-0.996-ko-0.9.2-windows-x64.zip
-Expand-Archive -Force libmecab.zip C:\mecab
-# 2) Build python-mecab-ko into .venv, then put libmecab.dll next to the compiled extension (a self-built one does not bundle it).
-uv pip install --no-binary python-mecab-ko "python-mecab-ko==1.3.7"
-Copy-Item C:\mecab\libmecab.dll .venv\Lib\site-packages\
-# 3) Check
-.\.venv\Scripts\python.exe -c "import sys; sys.path.insert(0, 'GPT_SoVITS'); from text import korean; print('OK', len(korean.korean_to_ipa('안녕하세요, 반갑습니다.')))"
-```
-
-之后如果直接运行 `uv sync`，这个包会被再次卸载，因为 `uv.lock` 在 Windows + Python 3.13+ 下并不包含它；请改用 `uv sync --inexact`。
 
 #### 安装 FFmpeg
 
