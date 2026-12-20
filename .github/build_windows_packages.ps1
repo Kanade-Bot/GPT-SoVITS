@@ -134,9 +134,10 @@ switch ($cuda) {
     }
 }
 
-Write-Host "[INFO] Installing dependencies from uv.lock (group: $uvGroup)..."
+Write-Host "[INFO] Installing dependencies from uv.lock (groups: $uvGroup, full)..."
 $reqFile = "$tmpDir\requirements.lock.txt"
-& ".\runtime\python.exe" -m uv export --project "$srcDir" --frozen --group $uvGroup --no-hashes --no-emit-project --no-annotate --output-file "$reqFile"
+# `--group full` adds the optional feature groups (fine-tuning, ASR labelling, speech denoising) on top of the device group.
+& ".\runtime\python.exe" -m uv export --project "$srcDir" --frozen --group $uvGroup --group full --no-hashes --no-emit-project --no-annotate --output-file "$reqFile"
 if ($LASTEXITCODE -ne 0) {
     Write-Error "uv export failed"
     exit 1

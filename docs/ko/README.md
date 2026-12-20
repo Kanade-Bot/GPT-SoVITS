@@ -111,11 +111,19 @@ bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--downloa
 # pyopenjtalk and jieba-fast ship no wheels, so installing them takes a C++ compiler and the Python header files
 # (a system Python needs its -dev package, e.g. `sudo apt install build-essential python3-dev`; Pythons installed by
 # uv include the headers). The Korean front-end (mecab-ko) installs from a wheel with its dictionary bundled.
-# Then sync exactly ONE device group into .venv/:
-uv sync --group cpu     # CPU only (Linux / macOS / Windows)
-uv sync --group cu132   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
-uv sync --group cu126   # NVIDIA GPU, drivers that only support CUDA 12.x
-uv sync --group cu128   # NVIDIA GPU, legacy option (PyTorch 2.11)
+# Then sync exactly ONE device group into .venv/. On its own it covers inference, the API and the WS node;
+# append feature groups for everything else (defined in pyproject.toml, [dependency-groups]):
+uv sync --group cpu                  # CPU only (Linux / macOS / Windows), inference only
+uv sync --group cu132 --group full   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
+uv sync --group cu126 --group full   # NVIDIA GPU, drivers that only support CUDA 12.x
+uv sync --group cu128 --group full   # NVIDIA GPU, legacy option (PyTorch 2.11)
+# Feature groups (combine freely):
+#   full = train + dataset     all WebUI tabs: fine-tuning, ASR labelling, speech denoising
+#   train                      TensorBoard logging for the fine-tuning scripts
+#   dataset = asr + denoise    the ASR and denoise tools of the "0-Fetch Datasets" tab
+#   onnx / quant / gui / mlx   ONNX export, torchao quantization, PyQt5 GUI, MLX backend (Apple Silicon)
+# e.g. `uv sync --group cu132 --group train` (fine-tuning only)
+#      `uv sync --group cpu --group gui --group onnx --group quant`
 # Everything runs through that environment, e.g.
 .venv/bin/python webui.py        # Linux / macOS
 .venv/Scripts/python webui.py    # Windows

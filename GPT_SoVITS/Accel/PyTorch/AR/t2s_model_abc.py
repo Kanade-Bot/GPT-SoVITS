@@ -4,6 +4,7 @@ Modified From https://github.com/XXXXRT666/GPT-SoVITS
 
 from __future__ import annotations
 
+import inspect
 import math
 import os
 import time
@@ -545,7 +546,17 @@ class T2SDecoderABC(nn.Module, ABC):
             self.group_size = 32
             import torchao
 
-            torchao.quantization.quantize_(self.h, torchao.quantization.Int8WeightOnlyConfig(self.group_size))
+            # torchao 0.18 起 Int8WeightOnlyConfig 默认 version=2，不再接受 group_size，按组量化要写成
+            # granularity=PerGroup(...)；旧版本没有 version 参数（或默认 1），沿用位置参数 group_size。
+            config_cls = torchao.quantization.Int8WeightOnlyConfig
+            version = inspect.signature(config_cls).parameters.get("version")
+            if version is not None and (version.default or 0) >= 2:
+                from torchao.quantization.granularity import PerGroup
+
+                config = config_cls(granularity=PerGroup(self.group_size))
+            else:
+                config = config_cls(self.group_size)
+            torchao.quantization.quantize_(self.h, config)
 
         elif mode == "FP8":
             self.bits = 8

@@ -4,7 +4,7 @@ ci:
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     # 与 uv.lock 里的 ruff 版本保持一致；规则与格式化参数都在 pyproject.toml 的 [tool.ruff]
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       # Lint（会自动修复安全可修的问题；有剩余问题时非零退出）。
       - id: ruff

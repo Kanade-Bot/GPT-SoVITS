@@ -225,9 +225,11 @@ switch ($Device) {
     "CU126" { $uvGroup = "cu126"; $pytorchFindLinks = "https://mirrors.aliyun.com/pytorch-wheels/cu126/" }
     "CPU" { $uvGroup = "cpu"; $pytorchFindLinks = "https://mirrors.aliyun.com/pytorch-wheels/cpu/" }
 }
-Write-Info "Installing Python Dependencies From uv.lock (group: $uvGroup)..."
+Write-Info "Installing Python Dependencies From uv.lock (groups: $uvGroup, full)..."
 $reqFile = Join-Path $PSScriptRoot "requirements.lock.txt"
-& uv export --frozen --group $uvGroup --no-hashes --no-emit-project --no-annotate --output-file $reqFile
+# The device group alone only covers inference; `--group full` adds the optional feature groups
+# (fine-tuning, ASR labelling, speech denoising) so that every WebUI tab works.
+& uv export --frozen --group $uvGroup --group full --no-hashes --no-emit-project --no-annotate --output-file $reqFile
 if ($LASTEXITCODE -ne 0) {
     Write-Host "uv export failed" -ForegroundColor Red
     exit 1

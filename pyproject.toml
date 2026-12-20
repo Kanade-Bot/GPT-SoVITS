@@ -9,28 +9,28 @@ requires-python = ">=3.11,<3.15"
 license = "MIT"
 
 # ---------------------------------------------------------------------------
-# 运行依赖（与 PyTorch 构建变体无关的部分）。
+# 运行依赖 = 推理 + WebUI + API / WS 节点（与 PyTorch 构建变体无关的部分）。
 # PyTorch / torchaudio / torchcodec 等按设备放在 [dependency-groups] 的
 # cpu / cu126 / cu128 / cu132 分组里，安装时必须显式选择其一：
 #   uv sync --group cpu      （纯 CPU；torch 2.15）
-#   uv sync --group cu132    （NVIDIA，驱动需支持 CUDA 13.2；torch 2.15）
+#   uv sync --group cu132    （NVIDIA，驱动需支持 CUDA 13.2；torch 2.16）
 #   uv sync --group cu126    （NVIDIA，只支持到 CUDA 12.x 的旧驱动；torch 2.14）
 #   uv sync --group cu128    （NVIDIA，torch 停在 2.11；兼容上游旧文档）
+# 训练、数据集工具（ASR / 降噪）、ONNX 导出、量化、桌面界面、MLX 后端都是可选功能，各自成组，
+# 按需用 --group 追加（见下方「功能分组」），例如：
+#   uv sync --group cu132 --group full     推理 + 训练 + 全部数据集工具
+#   uv sync --group cpu --group train      推理 + 训练
 # 精确版本以 uv.lock 为准；这里的下限写的是本次验证过的大版本。
 # 注意：不带 --group 的 uv sync 是精确同步，会把 torch 等分组内的包从 .venv 删掉；
 # uv run（增量同步）不受影响。
 # ---------------------------------------------------------------------------
 dependencies = [
   "anyio>=4.8",
-  "av>=14",
-  "chardet>=5.2",
   # --- 文本前端（中/日/英/粤/韩） ---
   "cn2an>=0.5.23",
-  "ctranslate2>=4.0,<5",
   "einops>=0.8",
   "fast-langdetect>=0.3.1",
   "fastapi[standard]>=0.115.2",
-  "faster-whisper>=1.2",
   "ffmpeg-python>=0.2",
   "g2p-en>=2.1.0",
   "g2pk2>=0.0.3",
@@ -48,8 +48,6 @@ dependencies = [
   "matplotlib>=3.10",
   # --- 韩文前端：Windows / Linux / macOS 的 cp39–cp315 都有预编译 wheel，自带词典与 libmecab ---
   "mecab-ko>=1.0.3,<2",
-  # --- ASR / 数据集工具 ---
-  "modelscope>=1.30",
   "nltk>=3.9",
   "numba>=0.68",  # --- 数值 / 音频 ---
   "numpy>=2.3",
@@ -69,17 +67,14 @@ dependencies = [
   "rich>=14",
   "safetensors>=0.6",
   "scipy>=1.17",
-  "sentencepiece>=0.2",
   "soundfile>=0.13",
   "split-lang>=2.1",
   "starlette",
-  "tensorboard>=2.20",
   "tojyutping>=3.2",
   "tqdm>=4.67",
-  # --- 模型 / 训练框架（不强依赖 torch 本体的部分） ---
+  # --- 模型 / 推理框架（不强依赖 torch 本体的部分） ---
   "transformers>=4.57",
   "typeguard>=4.4",
-  "typer>=0.19",
   "uvicorn>=0.35",
   "uvloop>=0.22; sys_platform != 'win32' and platform_python_implementation == 'CPython'",
   "websockets>=14",
@@ -118,11 +113,13 @@ cu132 = [
 ]
 # 各设备分组共用的 torch 生态包（元数据里声明依赖 torch 的都放这里，避免不带分组时
 # 从默认源拉 CUDA 版 torch）；torch / torchcodec / onnxruntime 按分组选择。
+# 推理路径在 import 期就会用到其中大部分（TTS.init_t2s_weights 经 Text2SemanticLightningModule 加载权重、
+# peft 顶层 import）；rotary-embedding-torch 只有 tools/uvr5 的 bs_roformer 用，但依赖 torch 且很小，
+# 也留在这里。funasr 1.4.29 的 torch 系依赖都在 extras 里，不是无条件依赖，所以放在 asr 组。
 # torch 不设上限：运行时代码已不依赖 TorchScript（2.16 起 torch.jit 移除了 script / trace / save / load），
 # 2.16 已在 CPU 分组验证通过；实际版本由 uv.lock 钉住，升级用 uv lock --upgrade-package torch。
 torch-common = [
   "accelerate>=1.10",
-  "funasr>=1.3.7",
   "peft>=0.18",
   "pytorch-lightning>=2.6",
   "rotary-embedding-torch>=0.9",
@@ -130,6 +127,67 @@ torch-common = [
   "torchmetrics>=1.9",
   "x-transformers>=2.31",
 ]
+
+# ---------------------------------------------------------------------------
+# 功能分组：每个组是一个独立功能的全部依赖，按需与设备分组一起追加。
+#   uv sync --group <设备> --group <功能> [--group <功能> ...]
+# 这些组里的包都不依赖 torch（rotary-embedding-torch 例外，留在 torch-common）。
+# 两个聚合组只是为了少敲几个 --group：
+#   dataset = asr + denoise（WebUI「0-前置数据集获取工具」页签里的 ASR 标注和降噪）
+#   full   = train + dataset（WebUI 全部页签可用；不含量化 / ONNX 导出 / 桌面界面 / MLX）
+# ---------------------------------------------------------------------------
+# 微调训练：s1_train.py / s2_train*.py 往 TensorBoard 写日志。pytorch-lightning、torchmetrics、peft
+# 推理也要用，留在 torch-common。
+train = ["tensorboard>=2.20"]
+
+# 数据集 ASR 标注：tools/asr/fasterwhisper_asr.py（faster-whisper + ctranslate2 + av）、
+# tools/asr/funasr_asr.py（funasr + modelscope + sentencepiece）。
+asr = [
+  "av>=14",
+  "ctranslate2>=4.0,<5",
+  "faster-whisper>=1.2",
+  "funasr>=1.3.7",
+  "modelscope>=1.30",
+  "sentencepiece>=0.2",
+]
+# 语音降噪：tools/cmd-denoise.py 用 modelscope 的 pipeline 跑 tools/denoise-model。
+denoise = ["modelscope>=1.30"]
+# 「0-前置数据集获取工具」页签里的 ASR 标注 + 降噪。语音切分（tools/slice_audio.py）、文本校对
+# （tools/subfix_webui.py）和人声分离（tools/uvr5）没有额外依赖：onnxruntime 在设备分组里，
+# rotary-embedding-torch 在 torch-common。
+dataset = [
+  { include-group = "asr" },
+  { include-group = "denoise" },
+]
+# WebUI 全部页签可用。
+full = [
+  { include-group = "train" },
+  { include-group = "dataset" },
+]
+
+# ONNX 导出：Accel/PyTorch/AR/export.py 的命令行用 typer，--dynamo 走 torch.onnx.export(dynamo=True)，
+# 需要 onnx + onnxscript（torch 2.15 + onnx 1.24 + onnxscript 0.7 已实测导出并用 onnxruntime 回放）。
+# GPT_SoVITS/onnx_export.py 还在用 torch 2.9 之前的导出 API，要先迁移脚本才用得上这组。
+onnx = [
+  "onnx>=1.24",
+  "onnxscript>=0.7",
+  "typer>=0.19",
+]
+# 推理量化：装上后 Accel/PyTorch 才会登记 "Int8"（全平台）和 "FP8"（Blackwell）两种量化方式。
+quant = ["torchao>=0.10"]
+# PyQt5 桌面界面：GPT_SoVITS/inference_gui.py。PyQt5 没有 Linux aarch64 的 wheel；Windows 的 Qt 运行库
+# 只有 2021 年的 PyQt5-Qt5 5.15.2 发过 wheel，清华镜像也没同步它，所以要给 Windows 单独钉版本并走
+# PyPI 官方源（见 [tool.uv.sources] 与 name = "pypi" 的索引）。
+gui = [
+  "PyQt5>=5.15.11; sys_platform != 'linux' or platform_machine == 'x86_64'",
+  "PyQt5-Qt5>=5.15.18; sys_platform != 'win32'",
+  "PyQt5-Qt5==5.15.2; sys_platform == 'win32'",
+]
+# Apple Silicon 的 MLX 后端：GPT_SoVITS/Accel/MLX/。没装时后端列表为空，其余功能不受影响。
+# mlx 也有 Linux / Windows 的 wheel，但这条路径只为 Apple Silicon 设计，本仓库未实测，所以限定 darwin + arm64。
+# 上限 <0.33：0.33 起只发 macOS 15+ 的 wheel，0.32.x 还支持 macOS 14（本项目在 Apple Silicon 上的实际下限，
+# 由 onnxruntime 的 arm64 wheel 决定）。
+mlx = ["mlx>=0.32,<0.33; sys_platform == 'darwin' and platform_machine == 'arm64'"]
 
 # ---------------------------------------------------------------------------
 # Ruff：uv run ruff check . / uv run ruff format .
@@ -195,6 +253,8 @@ torchcodec = [
   { index = "pytorch-cu128", group = "cu128", marker = "sys_platform != 'darwin'" },
   { index = "pytorch-cu132", group = "cu132", marker = "sys_platform != 'darwin'" },
 ]
+# Windows 的 PyQt5-Qt5 只有 5.15.2 有 wheel，清华镜像没有这个文件，改从 PyPI 官方源取（只有 gui 组会用到）。
+pyqt5-qt5 = [{ index = "pypi", marker = "sys_platform == 'win32'" }]
 
 [[tool.uv.index]]
 # 默认包源：清华镜像（国内直连快；uv.lock 里记录的下载地址也来自这里）。
@@ -225,4 +285,10 @@ explicit = true
 name = "pytorch-cu132"
 url = "https://mirrors.aliyun.com/pytorch-wheels/cu132/"
 format = "flat"
+explicit = true
+
+[[tool.uv.index]]
+# PyPI 官方源：只用于上面显式指定的 Windows PyQt5-Qt5。
+name = "pypi"
+url = "https://pypi.org/simple"
 explicit = true

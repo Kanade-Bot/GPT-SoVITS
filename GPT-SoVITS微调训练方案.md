@@ -30,18 +30,20 @@
 |---|---|
 | Python | 3.11–3.14，推荐 3.12（uv 可自动下载；仓库不再固定 `.python-version`，要指定版本用 `uv sync --python 3.12 …`；`pyopenjtalk`、`jieba-fast` 需源码编译，要有 C++ 编译器和 Python 头文件） |
 | uv | ≥ 0.13（全部依赖版本锁在 `uv.lock`） |
-| PyTorch | 随设备分组锁定（不设版本上限）：cu132 = 2.15（需支持 CUDA 13.2 的驱动）/ cu126 = 2.14（CUDA 12.x 旧驱动）/ cu128 = 2.11 |
+| PyTorch | 随设备分组锁定（不设版本上限）：cu132 = 2.16（需支持 CUDA 13.2 的驱动）/ cu126 = 2.14（CUDA 12.x 旧驱动）/ cu128 = 2.11 |
 | GPT-SoVITS | 本仓库源码，装在**全英文路径**下 |
 | FFmpeg | 音频转码用（整合包自带；数据提取脚本也依赖 ffmpeg/ffprobe） |
 
 安装（在仓库根目录，按显卡驱动二选一；会在根目录创建 `.venv/`）：
 
 ```bash
-uv sync --group cu132     # torch 最新；nvidia-smi 右上角显示 CUDA Version >= 13.2 时用
-uv sync --group cu126     # 驱动只支持 CUDA 12.x 时用
+uv sync --group cu132 --group full   # torch 最新；nvidia-smi 右上角显示 CUDA Version >= 13.2 时用
+uv sync --group cu126 --group full   # 驱动只支持 CUDA 12.x 时用
 ```
 
-Linux / macOS 纯 CPU 推理机（部署机）用 `uv sync --group cpu`。注意：不带 `--group` 的 `uv sync` 是精确同步，会把 torch 等分组内的包从 `.venv` 里删掉；`uv run ruff ...` 这类命令不受影响（uv run 只做增量同步），跑项目脚本则统一用 `.venv` 里的解释器或 `uv run --no-sync python ...`。
+设备分组本身只装推理 + WebUI + API / WS 节点需要的包；`--group full` = `train`（TensorBoard 日志，训练必需）+ `asr`（数据集 ASR 标注）+ `denoise`（语音降噪），只做微调训练写 `--group train` 就够。其它按需追加的可选组：`onnx`（ONNX 导出）、`quant`（torchao 量化）、`gui`（PyQt5 桌面界面）、`mlx`（仅 Apple Silicon），定义见 `pyproject.toml` 的「功能分组」。
+
+Linux / macOS 纯 CPU 推理机（部署机）用 `uv sync --group cpu`（即精简版，比训练机少装约 340 MB）。注意：不带 `--group` 的 `uv sync` 是精确同步，会把 torch 等分组内的包从 `.venv` 里删掉；`uv run ruff ...` 这类命令不受影响（uv run 只做增量同步），跑项目脚本则统一用 `.venv` 里的解释器或 `uv run --no-sync python ...`。
 
 Windows 注意事项：
 

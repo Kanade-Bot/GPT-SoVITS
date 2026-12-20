@@ -50,11 +50,13 @@ run_pip_quiet() {
 run_uv_export() {
     # Dependency versions live in pyproject.toml + uv.lock. Export the device group
     # that matches the requested accelerator as a requirements file, then let pip
-    # install it into the current conda environment.
+    # install it into the current conda environment. The device group alone only
+    # covers inference; `--group full` adds the optional feature groups (fine-tuning,
+    # ASR labelling, speech denoising) so that every WebUI tab works.
     local group="$1"
     local out="$2"
     local output
-    output=$(uv export --frozen --group "$group" --no-hashes --no-emit-project --no-annotate --output-file "$out" 2>&1) || {
+    output=$(uv export --frozen --group "$group" --group full --no-hashes --no-emit-project --no-annotate --output-file "$out" 2>&1) || {
         echo -e "${ERROR} uv export failed:\n$output"
         exit 1
     }
