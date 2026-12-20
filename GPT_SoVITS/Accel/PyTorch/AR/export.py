@@ -5,6 +5,7 @@ import sys
 import time
 from collections.abc import MutableSequence
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import torch
 import typer
@@ -13,7 +14,11 @@ from torch.nn import functional as F
 
 from ...logger import logger
 from .. import nn
+from .structs import T2SSession
 from .t2s_model_abc import AttentionABC, FeedForward, T2SDecoderABC, TransformerBlockABC, TransformerDecoderABC
+
+if TYPE_CHECKING:
+    from .runner import ModelRunner
 
 Tensor = torch.Tensor
 
@@ -220,11 +225,18 @@ class T2SDecoderONNX(T2SDecoderABC):
             self.hidden_dim, self.n_layer, self.n_head, self.ffn_dim, self.vocab_size, max_seq_length, max_batch_size
         )
 
-    def pre_forward(self, session) -> tuple[list[Tensor], dict[str, Tensor]]:
-        return super().pre_forward(session)
+    # T2SDecoderABC declares these runner hooks abstract; the ONNX export has no runner-side buffers to manage
+    def pre_forward_slots_hook(self, slots: list[int], runner: "ModelRunner") -> dict[str, Any]:
+        return {}
 
-    def post_forward(self, idx: int, session) -> None:
-        return super().post_forward(idx, session)
+    def post_forward_slots_hook(self, slots: list[int], runner: "ModelRunner") -> None:
+        return
+
+    def bind_session_hook(self, session: T2SSession, runner: "ModelRunner") -> None:
+        return
+
+    def unbind_session_hook(self, session: T2SSession, runner: "ModelRunner") -> None:
+        return
 
     def embed_onnx_(
         self,

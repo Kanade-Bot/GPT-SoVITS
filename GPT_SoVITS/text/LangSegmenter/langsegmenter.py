@@ -13,7 +13,7 @@ import fast_langdetect
 
 fast_langdetect.infer._default_detector = fast_langdetect.infer.LangDetector(
     fast_langdetect.infer.LangDetectConfig(
-        cache_dir=Path(__file__).parent.parent.parent / "pretrained_models" / "fast_langdetect"
+        cache_dir=str(Path(__file__).parent.parent.parent / "pretrained_models" / "fast_langdetect")
     )
 )
 
@@ -94,7 +94,8 @@ class LangSegmenter:
         "en": "en",
     }
 
-    def getTexts(text, default_lang=""):
+    @staticmethod
+    def getTexts(text: str, default_lang: str = "") -> list[dict]:
         lang_splitter = LangSplitter(lang_map=LangSegmenter.DEFAULT_LANG_MAP)
         lang_splitter.merge_across_digit = False
         substr = lang_splitter.split_by_lang(text=text)

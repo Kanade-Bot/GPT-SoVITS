@@ -1,6 +1,7 @@
 import contextlib
 import logging
 import os
+from typing import cast
 
 logger = logging.getLogger(__name__)
 
@@ -149,10 +150,9 @@ class Predictor:
                 _ort = self.model
                 spek = model.stft(mix_waves)
                 if self.args.denoise:
-                    spec_pred = (
-                        -_ort.run(None, {"input": -spek.cpu().numpy()})[0] * 0.5
-                        + _ort.run(None, {"input": spek.cpu().numpy()})[0] * 0.5
-                    )
+                    neg_out = cast("np.ndarray", _ort.run(None, {"input": -spek.cpu().numpy()})[0])
+                    pos_out = cast("np.ndarray", _ort.run(None, {"input": spek.cpu().numpy()})[0])
+                    spec_pred = -neg_out * 0.5 + pos_out * 0.5
                     tar_waves = model.istft(torch.tensor(spec_pred))
                 else:
                     tar_waves = model.istft(torch.tensor(_ort.run(None, {"input": spek.cpu().numpy()})[0]))
@@ -183,13 +183,13 @@ class Predictor:
         sources = self.demix(mix.T)
         opt = sources[0].T
         if format in ["wav", "flac"]:
-            sf.write(f"{vocal_root}/{basename}_main_vocal.{format}", mix - opt, rate)
-            sf.write(f"{others_root}/{basename}_others.{format}", opt, rate)
+            sf.write(f"{vocal_root}/{basename}_main_vocal.{format}", mix - opt, int(rate))
+            sf.write(f"{others_root}/{basename}_others.{format}", opt, int(rate))
         else:
             path_vocal = f"{vocal_root}/{basename}_main_vocal.wav"
             path_other = f"{others_root}/{basename}_others.wav"
-            sf.write(path_vocal, mix - opt, rate)
-            sf.write(path_other, opt, rate)
+            sf.write(path_vocal, mix - opt, int(rate))
+            sf.write(path_other, opt, int(rate))
             opt_path_vocal = path_vocal[:-4] + f".{format}"
             opt_path_other = path_other[:-4] + f".{format}"
             if os.path.exists(path_vocal):

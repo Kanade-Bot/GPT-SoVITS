@@ -1,4 +1,20 @@
+from typing import Literal
+
 import numpy as np
+
+_PadMode = Literal[
+    "constant",
+    "edge",
+    "linear_ramp",
+    "maximum",
+    "mean",
+    "median",
+    "minimum",
+    "reflect",
+    "symmetric",
+    "wrap",
+    "empty",
+]
 
 
 # This function is obtained from librosa.
@@ -6,7 +22,7 @@ def get_rms(
     y,
     frame_length=2048,
     hop_length=512,
-    pad_mode="constant",
+    pad_mode: _PadMode = "constant",
 ):
     padding = (int(frame_length // 2), int(frame_length // 2))
     y = np.pad(y, padding, mode=pad_mode)
@@ -49,12 +65,12 @@ class Slicer:
             raise ValueError("The following condition must be satisfied: min_length >= min_interval >= hop_size")
         if not max_sil_kept >= hop_size:
             raise ValueError("The following condition must be satisfied: max_sil_kept >= hop_size")
-        min_interval = sr * min_interval / 1000
+        min_interval_samples = sr * min_interval / 1000
         self.threshold = 10 ** (threshold / 20.0)
         self.hop_size = round(sr * hop_size / 1000)
-        self.win_size = min(round(min_interval), 4 * self.hop_size)
+        self.win_size = min(round(min_interval_samples), 4 * self.hop_size)
         self.min_length = round(sr * min_length / 1000 / self.hop_size)
-        self.min_interval = round(min_interval / self.hop_size)
+        self.min_interval = round(min_interval_samples / self.hop_size)
         self.max_sil_kept = round(sr * max_sil_kept / 1000 / self.hop_size)
 
     def _apply_slice(self, waveform, begin, end):
@@ -200,6 +216,7 @@ def main():
     if out is None:
         out = os.path.dirname(os.path.abspath(args.audio))
     audio, sr = librosa.load(args.audio, sr=None, mono=False)
+    sr = int(sr)
     slicer = Slicer(
         sr=sr,
         threshold=args.db_thresh,
@@ -212,6 +229,9 @@ def main():
     if not os.path.exists(out):
         os.makedirs(out)
     for i, chunk in enumerate(chunks):
+        # slice() 在有切分点时返回 [波形, 起点, 终点]，没有切分点时直接返回波形
+        if isinstance(chunk, list):
+            chunk = chunk[0]
         if len(chunk.shape) > 1:
             chunk = chunk.T
         soundfile.write(

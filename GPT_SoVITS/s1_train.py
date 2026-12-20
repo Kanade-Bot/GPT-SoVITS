@@ -50,6 +50,7 @@ class my_model_ckpt(ModelCheckpoint):
         if self._should_save_on_train_epoch_end(trainer):
             monitor_candidates = self._monitor_candidates(trainer)
             if self._every_n_epochs >= 1 and (trainer.current_epoch + 1) % self._every_n_epochs == 0:
+                to_clean: list[str] = []
                 if (
                     self.if_save_latest == True
                 ):  ####如果设置只保存最后一个ckpt，在保存下一个ckpt后要清理掉之前的所有ckpt
@@ -62,7 +63,9 @@ class my_model_ckpt(ModelCheckpoint):
                 if self.if_save_every_weights == True:
                     to_save_od = OrderedDict()
                     to_save_od["weight"] = OrderedDict()
-                    dictt = trainer.strategy._lightning_module.state_dict()
+                    lightning_module = trainer.strategy._lightning_module
+                    assert lightning_module is not None
+                    dictt = lightning_module.state_dict()
                     for key in dictt:
                         to_save_od["weight"][key] = dictt[key].half()
                     to_save_od["config"] = self.config

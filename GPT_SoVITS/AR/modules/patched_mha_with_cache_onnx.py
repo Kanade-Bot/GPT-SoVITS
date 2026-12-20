@@ -1,6 +1,11 @@
-from torch.nn.functional import *
+from typing import Any
+
+import torch
 from torch.nn.functional import (
-    _canonical_mask,
+    # torch.nn.functional 的私有辅助函数：`import *` 带不出下划线开头的名字，存根里也没有声明
+    _canonical_mask,  # type: ignore[reportAttributeAccessIssue]
+    linear,
+    scaled_dot_product_attention,
 )
 
 
@@ -30,8 +35,9 @@ def multi_head_attention_forward_patched(
     static_v=None,
     average_attn_weights=True,
     is_causal=False,
-    cache=None,
+    cache: dict[str, Any] | None = None,
 ):
+    assert cache is not None, "ONNX 推理路径必须传入 cache"
     # set up shape vars
     _, _, embed_dim = query.shape
     attn_mask = _canonical_mask(
@@ -66,6 +72,8 @@ def multi_head_attention_forward_patched(
         target_type=q.dtype,
         check_other=False,
     )
+    # ONNX 导出路径总会传入 attn_mask
+    assert attn_mask is not None
     attn_mask = attn_mask.unsqueeze(0)
 
     q = q.view(-1, num_heads, head_dim).transpose(0, 1)

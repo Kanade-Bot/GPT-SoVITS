@@ -97,7 +97,8 @@ def _g2p(segments):
     for seg in segments:
         # Replace all English words in the sentence
         seg = re.sub("[a-zA-Z]+", "", seg)
-        seg_cut = psg.lcut(seg)
+        # jieba_fast 的 pair 只是仿元组对象，转成真正的元组再交给 tone_sandhi
+        seg_cut = [(word, pos) for word, pos in psg.lcut(seg)]
         initials = []
         finals = []
         seg_cut = tone_modifier.pre_merge_for_modify(seg_cut)

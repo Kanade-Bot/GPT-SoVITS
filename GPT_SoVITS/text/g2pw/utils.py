@@ -83,10 +83,11 @@ def tokenize_and_map(tokenizer, text: str):
     return tokens, index_map_from_text_to_token, index_map_from_token_to_text
 
 
-def _load_config(config_path: os.PathLike):
+def _load_config(config_path: str | os.PathLike):
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("__init__", config_path)
+    assert spec is not None and spec.loader is not None
     config = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(config)
     return config

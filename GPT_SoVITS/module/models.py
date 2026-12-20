@@ -4,6 +4,9 @@ warnings.filterwarnings("ignore")
 import contextlib
 import math
 import random
+from collections.abc import MutableSequence
+from functools import partial
+from typing import cast
 
 import torch
 from f5_tts.model import DiT
@@ -12,7 +15,6 @@ from f5_tts.model import DiT
 from text import symbols as symbols_v1
 from text import symbols2 as symbols_v2
 from torch import nn
-from torch.cuda.amp import autocast
 from torch.nn import Conv1d, Conv2d, ConvTranspose1d
 from torch.nn import functional as F
 from torch.nn.utils import remove_weight_norm, spectral_norm, weight_norm
@@ -22,6 +24,9 @@ from module.cache_dit import DBCacheMixin
 from module.commons import get_padding, init_weights
 from module.mrte_model import MRTE
 from module.quantize import ResidualVectorQuantizer
+
+# torch.cuda.amp.autocast 已弃用；它与 torch.amp.autocast("cuda", ...) 等价
+autocast = partial(torch.amp.autocast, "cuda")
 
 
 class StochasticDurationPredictor(nn.Module):
@@ -220,7 +225,7 @@ class TextEncoder(nn.Module):
         speed=1,
         test=None,
         result_length: int | None = None,
-        overlap_frames: torch.Tensor = None,
+        overlap_frames: torch.Tensor | None = None,
         padding_length: int | None = None,
     ):
         y_mask = torch.unsqueeze(commons.sequence_mask(y_lengths, y.size(2)), 1).to(y.dtype)
@@ -271,25 +276,6 @@ class TextEncoder(nn.Module):
         stats = self.proj(y) * y_mask
         m, logs = torch.split(stats, self.out_channels, dim=1)
         return y, m, logs, y_mask, y_, y_mask_
-
-    def extract_latent(self, x):
-        x = self.ssl_proj(x)
-        _quantized, codes, _commit_loss, _quantized_list = self.quantizer(x)
-        return codes.transpose(0, 1)
-
-    def decode_latent(self, codes, y_mask, refer, refer_mask, ge):
-        quantized = self.quantizer.decode(codes)
-
-        y = self.vq_proj(quantized) * y_mask
-        y = self.encoder_ssl(y * y_mask, y_mask)
-
-        y = self.mrte(y, y_mask, refer, refer_mask, ge)
-
-        y = self.encoder2(y * y_mask, y_mask)
-
-        stats = self.proj(y) * y_mask
-        m, logs = torch.split(stats, self.out_channels, dim=1)
-        return y, m, logs, y_mask, quantized
 
 
 class ResidualCouplingBlock(nn.Module):
@@ -479,7 +465,8 @@ class Generator(torch.nn.Module):
                 )
             )
 
-        self.resblocks = nn.ModuleList()
+        self.resblocks = cast("MutableSequence[modules.ResBlock1 | modules.ResBlock2]", nn.ModuleList())
+        ch = upsample_initial_channel
         for i in range(len(self.ups)):
             ch = upsample_initial_channel // (2 ** (i + 1))
             for _j, (k, d) in enumerate(zip(resblock_kernel_sizes, resblock_dilation_sizes)):
@@ -499,12 +486,9 @@ class Generator(torch.nn.Module):
         for i in range(self.num_upsamples):
             x = F.leaky_relu(x, modules.LRELU_SLOPE)
             x = self.ups[i](x)
-            xs = None
-            for j in range(self.num_kernels):
-                if xs is None:
-                    xs = self.resblocks[i * self.num_kernels + j](x)
-                else:
-                    xs += self.resblocks[i * self.num_kernels + j](x)
+            xs = self.resblocks[i * self.num_kernels](x)
+            for j in range(1, self.num_kernels):
+                xs += self.resblocks[i * self.num_kernels + j](x)
             x = xs / self.num_kernels
         x = F.leaky_relu(x)
         x = self.conv_post(x)
@@ -740,8 +724,10 @@ class Quantizer(torch.nn.Module):
     def __init__(self, embed_dim=512, n_code_groups=4, n_codes=160):
         super().__init__()
         assert embed_dim % n_code_groups == 0
-        self.quantizer_modules = nn.ModuleList(
-            [Quantizer_module(n_codes, embed_dim // n_code_groups) for _ in range(n_code_groups)]
+        # ModuleList 在类型存根里不是泛型，这里按元素的实际类型标注
+        self.quantizer_modules = cast(
+            "MutableSequence[Quantizer_module]",
+            nn.ModuleList([Quantizer_module(n_codes, embed_dim // n_code_groups) for _ in range(n_code_groups)]),
         )
         self.n_code_groups = n_code_groups
         self.embed_dim = embed_dim
@@ -945,6 +931,7 @@ class SynthesizerTrn(nn.Module):
             ge = self.ref_enc(y * y_mask, y_mask)
         else:
             ge = self.ref_enc(y[:, :704] * y_mask, y_mask)
+        ge512: torch.Tensor | None = None
         if self.is_v2pro:
             sv_emb = self.sv_emb(sv_emb)  # B*20480->B*512
             ge += sv_emb.unsqueeze(-1)
@@ -1017,10 +1004,12 @@ class SynthesizerTrn(nn.Module):
                     ge = self.prelu(ge)
             return ge
 
+        if self.is_v2pro:
+            assert sv_emb is not None, "v2Pro 模型推理需要 sv_emb"
         if type(refer) == list:
             ges = []
             for idx, _refer in enumerate(refer):
-                ge = get_ge(_refer, sv_emb[idx] if self.is_v2pro else None)
+                ge = get_ge(_refer, sv_emb[idx] if self.is_v2pro and sv_emb is not None else None)
                 ges.append(ge)
             ge = torch.stack(ges, 0).mean(0)
         else:
@@ -1032,12 +1021,17 @@ class SynthesizerTrn(nn.Module):
         quantized = self.quantizer.decode(codes)
         if self.semantic_frame_rate == "25hz":
             quantized = F.interpolate(quantized, size=int(quantized.shape[-1] * 2), mode="nearest")
+        if self.is_v2pro:
+            assert ge is not None, "v2Pro 模型推理需要参考音频"
+            enc_p_input = self.ge_to512(ge.transpose(2, 1)).transpose(2, 1)
+        else:
+            enc_p_input = ge
         _x, m_p, logs_p, y_mask, _, _ = self.enc_p(
             quantized,
             y_lengths,
             text,
             text_lengths,
-            self.ge_to512(ge.transpose(2, 1)).transpose(2, 1) if self.is_v2pro else ge,
+            enc_p_input,
             speed,
         )
         z_p = m_p + torch.randn_like(m_p) * torch.exp(logs_p) * noise_scale
@@ -1057,7 +1051,7 @@ class SynthesizerTrn(nn.Module):
         speed=1,
         sv_emb=None,
         result_length: int | None = None,
-        overlap_frames: torch.Tensor = None,
+        overlap_frames: torch.Tensor | None = None,
         padding_length: int | None = None,
         generator=None,
     ):
@@ -1076,10 +1070,12 @@ class SynthesizerTrn(nn.Module):
                     ge = self.prelu(ge)
             return ge
 
+        if self.is_v2pro:
+            assert sv_emb is not None, "v2Pro 模型推理需要 sv_emb"
         if type(refer) == list:
             ges = []
             for idx, _refer in enumerate(refer):
-                ge = get_ge(_refer, sv_emb[idx] if self.is_v2pro else None)
+                ge = get_ge(_refer, sv_emb[idx] if self.is_v2pro and sv_emb is not None else None)
                 ges.append(ge)
             ge = torch.stack(ges, 0).mean(0)
         else:
@@ -1093,12 +1089,17 @@ class SynthesizerTrn(nn.Module):
             quantized = F.interpolate(quantized, size=int(quantized.shape[-1] * 2), mode="nearest")
             result_length = (2 * result_length) if result_length is not None else None
             padding_length = (2 * padding_length) if padding_length is not None else None
+        if self.is_v2pro:
+            assert ge is not None, "v2Pro 模型推理需要参考音频"
+            enc_p_input = self.ge_to512(ge.transpose(2, 1)).transpose(2, 1)
+        else:
+            enc_p_input = ge
         _x, m_p, logs_p, y_mask, y_, y_mask_ = self.enc_p(
             quantized,
             y_lengths,
             text,
             text_lengths,
-            self.ge_to512(ge.transpose(2, 1)).transpose(2, 1) if self.is_v2pro else ge,
+            enc_p_input,
             speed,
             result_length=result_length,
             overlap_frames=overlap_frames,
@@ -1137,10 +1138,12 @@ class CFM(DBCacheMixin, torch.nn.Module):
         self.use_static_cache = False
         self.use_step_embedding = True
         self.cfg_drop_text = True
-        self.noise_temperature = None
+        self.noise_temperature: float | None = None
 
     @torch.inference_mode()
-    def inference(self, mu, x_lens, prompt, n_timesteps, temperature=1.0, inference_cfg_rate=0, generator=None):
+    def inference(
+        self, mu, x_lens, prompt, n_timesteps, temperature=1.0, inference_cfg_rate: float = 0, generator=None
+    ):
         """Forward diffusion"""
         n_timesteps, inference_cfg_rate = int(n_timesteps), float(inference_cfg_rate)
         B, T = mu.size(0), mu.size(1)
@@ -1390,7 +1393,7 @@ class SynthesizerTrnV3(nn.Module):
         return cfm_loss
 
     @torch.no_grad()
-    def decode_encp(self, codes, text, refer, ge=None, speed=1):
+    def decode_encp(self, codes, text, refer, ge=None, speed: float = 1):
         # print(2333333,refer.shape)
         # ge=None
         if ge == None:

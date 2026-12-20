@@ -17,7 +17,7 @@ from text import cleaned_text_to_sequence
 # from config import exp_dir
 
 
-def batch_sequences(sequences: list[np.array], axis: int = 0, pad_value: int = 0):
+def batch_sequences(sequences: list[np.ndarray], axis: int = 0, pad_value: int = 0) -> np.ndarray:
     seq = sequences[0]
     ndim = seq.ndim
     if axis < 0:
@@ -122,7 +122,7 @@ class Text2SemanticDataset(Dataset):
         for i in range(semantic_data_len):
             # 先依次遍历
             # get str
-            item_name = self.semantic_data.iloc[i, 0]
+            item_name = str(self.semantic_data.iloc[i, 0])
             # print(self.phoneme_data)
             try:
                 phoneme, _word2ph, _text = self.phoneme_data[item_name]
@@ -132,7 +132,7 @@ class Text2SemanticDataset(Dataset):
                 num_not_in += 1
                 continue
 
-            semantic_str = self.semantic_data.iloc[i, 1]
+            semantic_str = str(self.semantic_data.iloc[i, 1])
             # get token list
             semantic_ids = [int(idx) for idx in semantic_str.split(" ")]
             # (T), 是否需要变成 (1, T) -> 不需要，因为需要求 len
@@ -215,23 +215,19 @@ class Text2SemanticDataset(Dataset):
         # semantic tokens target
         semantic_ids_len = len(semantic_ids)
 
-        flag = 0
+        # BERT 特征文件不存在时返回 None，由 collate 补零
         path_bert = f"{self.path3}/{item_name}.pt"
-        if os.path.exists(path_bert) == True:
-            bert_feature = torch.load(path_bert, map_location="cpu")
-        else:
-            flag = 1
-        if flag == 1:
-            # bert_feature=torch.zeros_like(phoneme_ids,dtype=torch.float32)
-            bert_feature = None
-        else:
+        bert_feature: torch.Tensor | None = None
+        if os.path.exists(path_bert):
+            bert = torch.load(path_bert, map_location="cpu")
             try:
-                assert bert_feature.shape[-1] == len(phoneme_ids)
+                assert bert.shape[-1] == len(phoneme_ids)
             except AssertionError:
                 print(
-                    f"AssertionError: The BERT feature dimension ({bert_feature.shape[-1]}) of the file '{item_name}' does not match the length of the phoneme sequence ({len(phoneme_ids)})."
+                    f"AssertionError: The BERT feature dimension ({bert.shape[-1]}) of the file '{item_name}' does not match the length of the phoneme sequence ({len(phoneme_ids)})."
                 )
                 raise
+            bert_feature = bert
         return {
             "idx": idx,
             "phoneme_ids": phoneme_ids,
@@ -241,16 +237,16 @@ class Text2SemanticDataset(Dataset):
             "bert_feature": bert_feature,
         }
 
-    def get_sample_length(self, idx: int):
+    def get_sample_length(self, idx: int) -> float:
         semantic_ids = self.semantic_phoneme[idx][0]
         sec = 1.0 * len(semantic_ids) / self.hz
         return sec
 
     def collate(self, examples: list[dict]) -> dict:
         sample_index: list[int] = []
-        phoneme_ids: list[torch.Tensor] = []
+        phoneme_ids: list[np.ndarray] = []
         phoneme_ids_lens: list[int] = []
-        semantic_ids: list[torch.Tensor] = []
+        semantic_ids: list[np.ndarray] = []
         semantic_ids_lens: list[int] = []
         # return
 
@@ -262,14 +258,14 @@ class Text2SemanticDataset(Dataset):
             semantic_ids_lens.append(item["semantic_ids_len"])
 
         # pad 0
-        phoneme_ids = batch_sequences(phoneme_ids)
-        semantic_ids = batch_sequences(semantic_ids, pad_value=self.PAD)
+        phoneme_ids_arr = batch_sequences(phoneme_ids)
+        semantic_ids_arr = batch_sequences(semantic_ids, pad_value=self.PAD)
 
         # # convert each batch to torch.tensor
-        phoneme_ids = torch.tensor(phoneme_ids)
-        semantic_ids = torch.tensor(semantic_ids)
-        phoneme_ids_lens = torch.tensor(phoneme_ids_lens)
-        semantic_ids_lens = torch.tensor(semantic_ids_lens)
+        phoneme_ids_t = torch.tensor(phoneme_ids_arr)
+        semantic_ids_t = torch.tensor(semantic_ids_arr)
+        phoneme_ids_lens_t = torch.tensor(phoneme_ids_lens)
+        semantic_ids_lens_t = torch.tensor(semantic_ids_lens)
         bert_padded = torch.FloatTensor(len(examples), 1024, max(phoneme_ids_lens))
         bert_padded.zero_()
 
@@ -282,13 +278,13 @@ class Text2SemanticDataset(Dataset):
             # List[int]
             "ids": sample_index,
             # torch.Tensor (B, max_phoneme_length)
-            "phoneme_ids": phoneme_ids,
+            "phoneme_ids": phoneme_ids_t,
             # torch.Tensor (B)
-            "phoneme_ids_len": phoneme_ids_lens,
+            "phoneme_ids_len": phoneme_ids_lens_t,
             # torch.Tensor (B, max_semantic_ids_length)
-            "semantic_ids": semantic_ids,
+            "semantic_ids": semantic_ids_t,
             # torch.Tensor (B)
-            "semantic_ids_len": semantic_ids_lens,
+            "semantic_ids_lens": semantic_ids_lens_t,
             # torch.Tensor (B, 1024, max_phoneme_length)
             "bert_feature": bert_padded,
         }

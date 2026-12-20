@@ -83,7 +83,6 @@ def download_model(model_size: str):
         snapshot_download_hf(
             repo_id,
             local_dir=model_path,
-            local_dir_use_symlinks=False,
             allow_patterns=files,
         )
     else:

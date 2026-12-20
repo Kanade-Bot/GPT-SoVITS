@@ -5,20 +5,26 @@ import math
 import random
 from collections.abc import Iterator
 from random import shuffle
-from typing import TypeVar
+from typing import Protocol
 
 import torch
 import torch.distributed as dist
-from torch.utils.data import Dataset, Sampler
+from torch.utils.data import Sampler
 
 __all__ = [
     "DistributedBucketSampler",
 ]
 
-T_co = TypeVar("T_co", covariant=True)
+
+class _LengthAwareDataset(Protocol):
+    """采样器依赖的最小数据集接口：可取长度，且能按 idx 查样本时长。"""
+
+    def __len__(self) -> int: ...
+
+    def get_sample_length(self, idx: int) -> float: ...
 
 
-class DistributedBucketSampler(Sampler[T_co]):
+class DistributedBucketSampler(Sampler[int]):
     r"""
     sort the dataset wrt. input length
     divide samples into buckets
@@ -29,7 +35,7 @@ class DistributedBucketSampler(Sampler[T_co]):
 
     def __init__(
         self,
-        dataset: Dataset,
+        dataset: _LengthAwareDataset,
         num_replicas: int | None = None,
         rank: int | None = None,
         shuffle: bool = True,
@@ -56,17 +62,17 @@ class DistributedBucketSampler(Sampler[T_co]):
         self.drop_last = drop_last
         # If the dataset length is evenly divisible by # of replicas, then there
         # is no need to drop any data, since the dataset will be split equally.
-        if self.drop_last and len(self.dataset) % self.num_replicas != 0:  # type: ignore[arg-type]
+        if self.drop_last and len(self.dataset) % self.num_replicas != 0:
             # Split to nearest available length that is evenly divisible.
             # This is to ensure each rank receives the same amount of data when
             # using this Sampler.
             self.num_samples = math.ceil(
-                (len(self.dataset) - self.num_replicas) / self.num_replicas,  # type: ignore[arg-type]
+                (len(self.dataset) - self.num_replicas) / self.num_replicas,
             )
         else:
             self.num_samples = math.ceil(
                 len(self.dataset) / self.num_replicas,
-            )  # type: ignore[arg-type]
+            )
         self.total_size = self.num_samples * self.num_replicas
         self.shuffle = shuffle
         self.seed = seed
@@ -74,14 +80,14 @@ class DistributedBucketSampler(Sampler[T_co]):
         self.id_with_length = self._get_sample_lengths()
         self.id_buckets = self.make_buckets(bucket_width=2.0)
 
-    def _get_sample_lengths(self):
+    def _get_sample_lengths(self) -> list[tuple[int, float]]:
         id_with_lengths = []
         for i in range(len(self.dataset)):
             id_with_lengths.append((i, self.dataset.get_sample_length(i)))
         id_with_lengths.sort(key=lambda x: x[1])
         return id_with_lengths
 
-    def make_buckets(self, bucket_width: float = 2.0):
+    def make_buckets(self, bucket_width: float = 2.0) -> list[list[int]]:
         buckets = []
         cur = []
         max_sec = bucket_width
@@ -96,7 +102,7 @@ class DistributedBucketSampler(Sampler[T_co]):
             buckets.append(cur)
         return buckets
 
-    def __iter__(self) -> Iterator[T_co]:
+    def __iter__(self) -> Iterator[int]:
         if self.shuffle:
             # deterministically shuffle based on epoch and seed
             g = torch.Generator()
@@ -114,7 +120,6 @@ class DistributedBucketSampler(Sampler[T_co]):
             shuffle(batches)
             indices = list(itertools.chain(*batches))
         else:
-            # type: ignore[arg-type]
             indices = list(range(len(self.dataset)))
 
         if not self.drop_last:

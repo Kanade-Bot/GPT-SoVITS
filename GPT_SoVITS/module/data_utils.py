@@ -6,6 +6,7 @@ import torch
 import torch.nn.functional as F
 import torch.utils.data
 from text import cleaned_text_to_sequence
+from torch.utils.data.distributed import DistributedSampler
 from tqdm import tqdm
 
 from module.mel_processing import spec_to_mel_torch, spectrogram_torch
@@ -36,6 +37,7 @@ class TextAudioSpeakerLoader(torch.utils.data.Dataset):
             assert os.path.exists(self.path7)
         names4 = {name[:-3] for name in list(os.listdir(self.path4))}  # 去除.pt后缀
         names5 = set(os.listdir(self.path5))
+        names6: set[str] = set()
         if self.is_v2Pro:
             names6 = {name[:-3] for name in list(os.listdir(self.path7))}  # 去除.pt后缀
         self.phoneme_data = {}
@@ -110,6 +112,7 @@ class TextAudioSpeakerLoader(torch.utils.data.Dataset):
     def get_audio_text_speaker_pair(self, audiopath_sid_text):
         audiopath, phoneme_ids = audiopath_sid_text
         text = torch.FloatTensor(phoneme_ids)
+        sv_emb: torch.Tensor | None = None
         try:
             spec, wav = self.get_audio(f"{self.path5}/{audiopath}")
             with torch.no_grad():
@@ -130,6 +133,7 @@ class TextAudioSpeakerLoader(torch.utils.data.Dataset):
                 sv_emb = torch.zeros(1, 20480)
             print("load audio or ssl error!!!!!!", audiopath)
         if self.is_v2Pro:
+            assert sv_emb is not None
             return (ssl, spec, wav, text, sv_emb)
         return (ssl, spec, wav, text)
 
@@ -227,6 +231,7 @@ class TextAudioSpeakerCollate:
         ssl_padded.zero_()
         text_padded.zero_()
 
+        sv_embs: torch.Tensor | None = None
         if self.is_v2Pro:
             sv_embs = torch.FloatTensor(len(batch), 20480)
 
@@ -250,8 +255,10 @@ class TextAudioSpeakerCollate:
             text_lengths[i] = text.size(0)
 
             if self.is_v2Pro:
+                assert sv_embs is not None
                 sv_embs[i] = row[4]
         if self.is_v2Pro:
+            assert sv_embs is not None
             return (
                 ssl_padded,
                 ssl_lengths,
@@ -972,7 +979,7 @@ class TextAudioSpeakerCollateV3b:
         # return ssl_padded, spec_padded,mel_padded, ssl_lengths, spec_lengths, text_padded, text_lengths,mel_lengths
 
 
-class DistributedBucketSampler(torch.utils.data.distributed.DistributedSampler):
+class DistributedBucketSampler(DistributedSampler):
     """
     Maintain similar input lengths in a batch.
     Length groups are specified by boundaries.

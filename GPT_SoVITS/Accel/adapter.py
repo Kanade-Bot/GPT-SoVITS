@@ -10,6 +10,7 @@ from tools.acceleration import resolve_acceleration
 
 from .PyTorch.AR.structs import T2SRequest
 from .PyTorch.AR.t2s_engine import T2SEngine
+from .PyTorch.AR.t2s_model_abc import T2SDecoderABC
 
 
 class AccelInference:
@@ -29,7 +30,7 @@ class AccelInference:
         self.max_batch_size = max_batch_size
         self.weights_path = weights_path
         self.backend, _ = resolve_acceleration(self.device, self.dtype, use_cuda_graph, use_flash_attention)
-        self.decoder = None
+        self.decoder: T2SDecoderABC | None = None
         if self.backend is not None:
             self.decoder = T2SEngine.load_decoder(
                 weights_path,
@@ -37,7 +38,7 @@ class AccelInference:
                 backend=self.backend,
                 max_seq_length=self.max_seq_length,
             )
-        self.engine = None
+        self.engine: T2SEngine | None = None
         self.graph_enabled = False
         self.graph_failed = False
         self._request_ids = count()
@@ -130,6 +131,7 @@ class AccelInference:
                     )
                 )
             engine = self.engine
+            assert engine is not None  # prepare() above only returns True with a running engine
             if parallel_infer:
                 handles = [engine.add_request(request) for request in requests]
                 results = []
@@ -145,6 +147,7 @@ class AccelInference:
             for result in results:
                 if result.exception is not None:
                     raise result.exception
+                assert result.result is not None
                 tokens.append(result.result[0])
         return tokens, [token.numel() for token in tokens]
 
@@ -177,6 +180,7 @@ class AccelInference:
             if not self.prepare(use_cuda_graph, use_flash_attention):
                 raise RuntimeError("Semantic streaming requires AR acceleration")
             prompt = torch.empty((1, 0), dtype=torch.long, device=x.device) if prompts is None else prompts
+            assert self.decoder is not None
             capacity = self.decoder.max_seq_length - x.numel() - prompt.shape[-1]
             limit = min(max_decode_steps, capacity)
             if early_stop_num > 0:
@@ -201,6 +205,7 @@ class AccelInference:
                 max_decode_steps=int(limit),
             )
             engine = self.engine
+            assert engine is not None  # prepare() above only returns True with a running engine
             handle = engine.add_request(request)
         if stream_state is not None:
             stream_state["handle"] = handle
@@ -225,8 +230,10 @@ class AccelInference:
                     raise response.exception
                 if response.finished:
                     result = response.result
-                    if result is None or result.exception is not None:
-                        raise (result.exception if result else RuntimeError("Missing GPT result"))
+                    if result is None:
+                        raise RuntimeError("Missing GPT result")
+                    if result.exception is not None:
+                        raise result.exception
                     if not result.result:
                         raise RuntimeError("GPT produced no semantic tokens")
                     tokens = result.result[0]

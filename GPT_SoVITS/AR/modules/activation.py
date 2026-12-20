@@ -1,5 +1,7 @@
 # modified from https://github.com/lifeiteng/vall-e/blob/main/valle/modules/activation.py
 
+from collections.abc import Callable
+
 import torch
 from torch import Tensor
 from torch.nn import Linear, Module
@@ -73,6 +75,12 @@ class MultiheadAttention(Module):
     __constants__ = ["batch_first"]
     bias_k: torch.Tensor | None
     bias_v: torch.Tensor | None
+    in_proj_weight: torch.Tensor | None
+    in_proj_bias: torch.Tensor | None
+    q_proj_weight: torch.Tensor | None
+    k_proj_weight: torch.Tensor | None
+    v_proj_weight: torch.Tensor | None
+    out_proj: Linear
 
     def __init__(
         self,
@@ -85,8 +93,8 @@ class MultiheadAttention(Module):
         kdim=None,
         vdim=None,
         batch_first=False,
-        linear1_cls=Linear,
-        linear2_cls=Linear,
+        linear1_cls: Callable[..., Linear] = Linear,
+        linear2_cls: Callable[..., Linear] = Linear,
         device=None,
         dtype=None,
     ) -> None:
@@ -175,16 +183,21 @@ class MultiheadAttention(Module):
 
         self.add_zero_attn = add_zero_attn
 
-    def _reset_parameters(self):
+    def _reset_parameters(self) -> None:
         if self._qkv_same_embed_dim:
+            assert self.in_proj_weight is not None
             xavier_uniform_(self.in_proj_weight)
         else:
+            assert self.q_proj_weight is not None
+            assert self.k_proj_weight is not None
+            assert self.v_proj_weight is not None
             xavier_uniform_(self.q_proj_weight)
             xavier_uniform_(self.k_proj_weight)
             xavier_uniform_(self.v_proj_weight)
 
         if self.in_proj_bias is not None:
             constant_(self.in_proj_bias, 0.0)
+            assert self.out_proj.bias is not None
             constant_(self.out_proj.bias, 0.0)
 
         if self.bias_k is not None:
@@ -324,7 +337,9 @@ class MultiheadAttention(Module):
             elif torch.is_grad_enabled() and any(x is not None and x.requires_grad for x in tensor_args):
                 why_not_fast_path = "grad is enabled and at least one of query or the input/output projection weights or biases requires_grad"
             if not why_not_fast_path:
-                return torch._native_multi_head_attention(
+                # 快速路径要求 q/k/v 共用一个带 bias 的投影
+                assert self.in_proj_weight is not None and self.in_proj_bias is not None
+                return torch._native_multi_head_attention(  # type: ignore[reportPrivateImportUsage]
                     query,
                     key,
                     value,
@@ -358,7 +373,7 @@ class MultiheadAttention(Module):
                 query, key, value = [x.transpose(1, 0) for x in (query, key, value)]
 
         if not self._qkv_same_embed_dim:
-            attn_output, attn_output_weights = F.multi_head_attention_forward(
+            attn_output, attn_output_weights = multi_head_attention_forward_patched(
                 query,
                 key,
                 value,
@@ -384,7 +399,8 @@ class MultiheadAttention(Module):
                 cache=cache,
             )
         else:
-            attn_output, attn_output_weights = F.multi_head_attention_forward(
+            # F.multi_head_attention_forward 在模块加载时已被替换成同一个带 cache 的实现，这里直接调用它
+            attn_output, attn_output_weights = multi_head_attention_forward_patched(
                 query,
                 key,
                 value,

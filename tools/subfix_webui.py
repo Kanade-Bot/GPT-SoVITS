@@ -33,7 +33,7 @@ g_batch = 10
 g_text_list = []
 g_audio_list = []
 g_checkbox_list = []
-g_data_json = []
+g_data_json: list[dict[str, str]] = []
 
 
 def reload_data(index, batch):
@@ -161,8 +161,8 @@ def b_audio_split(audio_breakpoint, *checkbox_list):
             audio_first = data[0:break_frame]
             audio_second = data[break_frame:]
             nextpath = get_next_path(path)
-            soundfile.write(nextpath, audio_second, sample_rate)
-            soundfile.write(path, audio_first, sample_rate)
+            soundfile.write(nextpath, audio_second, int(sample_rate))
+            soundfile.write(path, audio_first, int(sample_rate))
             g_data_json.insert(index + 1, audio_json)
             g_data_json[index + 1][g_json_key_path] = nextpath
             b_save_file()
@@ -206,7 +206,8 @@ def b_merge_audio(interval_r, *checkbox_list):
 
         audio_concat = np.concatenate(audio_list)
 
-        soundfile.write(base_path, audio_concat, l_sample_rate)
+        assert l_sample_rate is not None
+        soundfile.write(base_path, audio_concat, int(l_sample_rate))
 
         b_save_file()
 
@@ -234,8 +235,7 @@ def b_save_list():
 def b_load_json():
     global g_data_json, g_max_json_index
     with open(g_load_file, encoding="utf-8") as file:
-        g_data_json = file.readlines()
-        g_data_json = [json.loads(line) for line in g_data_json]
+        g_data_json = [json.loads(line) for line in file]
         g_max_json_index = len(g_data_json) - 1
 
 

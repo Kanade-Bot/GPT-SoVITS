@@ -32,7 +32,7 @@ def make_pad_mask(lengths: torch.Tensor, max_len: int = 0) -> torch.Tensor:
             [False, False, False, False, False]])
     """
     assert lengths.ndim == 1, lengths.ndim
-    max_len = max(max_len, lengths.max())
+    max_len = max(max_len, int(lengths.max()))
     n = lengths.size(0)
     seq_range = torch.arange(0, max_len, device=lengths.device)
     expaned_lengths = seq_range.unsqueeze(0).expand(n, max_len)
@@ -64,7 +64,7 @@ def make_pad_mask_left(lengths: torch.Tensor, max_len: int = 0) -> torch.Tensor:
     )
     """
     assert lengths.ndim == 1, lengths.ndim
-    max_len = max(max_len, lengths.max())
+    max_len = max(max_len, int(lengths.max()))
     n = lengths.size(0)
     seq_range = torch.arange(0, max_len, device=lengths.device)
     expaned_lengths = seq_range.unsqueeze(0).repeat(n, 1)
@@ -196,13 +196,13 @@ def sample(
 
 
 def dpo_loss(
-    policy_chosen_logps: torch.FloatTensor,
-    policy_rejected_logps: torch.FloatTensor,
-    reference_chosen_logps: torch.FloatTensor,
-    reference_rejected_logps: torch.FloatTensor,
+    policy_chosen_logps: torch.Tensor,
+    policy_rejected_logps: torch.Tensor,
+    reference_chosen_logps: torch.Tensor,
+    reference_rejected_logps: torch.Tensor,
     beta: float,
     reference_free: bool = False,
-) -> tuple[torch.FloatTensor, torch.FloatTensor, torch.FloatTensor]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     pi_logratios = policy_chosen_logps - policy_rejected_logps
     ref_logratios = reference_chosen_logps - reference_rejected_logps
 
@@ -219,12 +219,12 @@ def dpo_loss(
 
 
 def get_batch_logps(
-    logits_target: torch.FloatTensor,
-    logits_reject: torch.FloatTensor,
-    labels_target: torch.LongTensor,
-    labels_reject: torch.LongTensor,
+    logits_target: torch.Tensor,
+    logits_reject: torch.Tensor,
+    labels_target: torch.Tensor,
+    labels_reject: torch.Tensor,
     average_log_prob: bool = False,
-) -> tuple[torch.FloatTensor, torch.FloatTensor]:
+) -> tuple[torch.Tensor, torch.Tensor]:
     # dummy token; we'll ignore the losses on these tokens later
 
     per_token_logps_target = torch.gather(

@@ -8,7 +8,9 @@ import random
 import sys
 import time
 import traceback
+from collections.abc import Callable
 from copy import deepcopy
+from typing import Any, cast
 
 import torchaudio
 from tqdm import tqdm
@@ -37,7 +39,7 @@ from module.models_v5 import V5_VERSIONS, synthesize_v5_mel
 from peft import LoraConfig, get_peft_model
 from process_ckpt import get_sovits_version_from_path_fast, load_sovits_new
 from sv import SV
-from transformers import AutoModelForMaskedLM, AutoTokenizer
+from transformers import AutoModelForMaskedLM, AutoTokenizer, PreTrainedTokenizerBase
 
 from tools.audio_sr import AP_BWE
 from tools.i18n.i18n import I18nAuto, scan_language_list
@@ -288,7 +290,7 @@ def set_seed(seed: int):
 
 
 class TTS_Config:
-    default_configs = {
+    default_configs: dict[str, Any] = {
         "v1": {
             "device": "cpu",
             "is_half": False,
@@ -350,7 +352,7 @@ class TTS_Config:
             version=v5_variant,
             vits_weights_path=f"GPT_SoVITS/pretrained_models/gsv-v5-pretrained/s2G{v5_variant}.pth",
         )
-    configs: dict = None
+    configs: dict[str, Any] | None = None
     v1_languages: list = ["auto", "en", "zh", "ja", "all_zh", "all_ja"]
     v2_languages: list = [
         "auto",
@@ -376,7 +378,7 @@ class TTS_Config:
         "v5dev": 486,
         "v5turbo": 486,
     }
-    mute_emb_sim_matrix: torch.Tensor = None
+    mute_emb_sim_matrix: torch.Tensor | None = None
     # "all_zh",#全部按中文识别
     # "en",#全部按英文识别#######不变
     # "all_ja",#全部按日文识别
@@ -399,16 +401,17 @@ class TTS_Config:
             if not os.path.exists(self.configs_path):
                 self.save_configs()
                 print(f"Create default config file at {self.configs_path}")
-            configs: dict = deepcopy(self.default_configs)
+            configs = deepcopy(self.default_configs)
 
         if isinstance(configs, str):
             self.configs_path = configs
-            configs: dict = self._load_configs(self.configs_path)
+            configs = self._load_configs(self.configs_path)
 
         assert isinstance(configs, dict)
-        configs_ = deepcopy(self.default_configs)
+        configs_: dict[str, Any] = deepcopy(self.default_configs)
         configs_.update(configs)
-        self.configs: dict = configs_.get("custom", configs_["v2"])
+        self.configs = configs_.get("custom", configs_["v2"])
+        assert self.configs is not None
         self.default_configs = deepcopy(configs_)
 
         self.device = self.configs.get("device", torch.device("cpu"))
@@ -421,13 +424,14 @@ class TTS_Config:
             print("Warning: Half precision is not supported on CPU, set is_half to False.")
             self.is_half = False
 
-        version = self.configs.get("version", None)
-        self.version = version
+        version = self.configs.get("version") or ""
+        self.version: str = version
         assert self.version in ["v1", "v2", "v3", "v4", "v5dev", "v5turbo", "v2Pro", "v2ProPlus"], "Invalid version!"
-        self.t2s_weights_path = self.configs.get("t2s_weights_path", None)
-        self.vits_weights_path = self.configs.get("vits_weights_path", None)
-        self.bert_base_path = self.configs.get("bert_base_path", None)
-        self.cnhuhbert_base_path = self.configs.get("cnhuhbert_base_path", None)
+        # 配置里缺路径（None）时下面会回退到默认权重，这里先统一成空串
+        self.t2s_weights_path: str = self.configs.get("t2s_weights_path") or ""
+        self.vits_weights_path: str = self.configs.get("vits_weights_path") or ""
+        self.bert_base_path: str = self.configs.get("bert_base_path") or ""
+        self.cnhuhbert_base_path: str = self.configs.get("cnhuhbert_base_path") or ""
         self.languages = self.v1_languages if self.version == "v1" else self.v2_languages
 
         self.use_vocoder: bool = False
@@ -446,7 +450,7 @@ class TTS_Config:
             print(f"fall back to default cnhuhbert_base_path: {self.cnhuhbert_base_path}")
         self.update_configs()
 
-        self.max_sec = None
+        self.max_sec: int | None = None
         self.hz: int = 50
         self.semantic_frame_rate: str = "25hz"
         self.segment_size: int = 20480
@@ -518,15 +522,16 @@ class TTS:
         else:
             self.configs: TTS_Config = TTS_Config(configs)
 
-        self.t2s_model: Text2SemanticLightningModule = None
+        # 下面的模型属性在 __init__ 里由 _init_models() 加载完成，之后一直持有（vocoder 只在 V3/V4/V5 下创建）
+        self.t2s_model: Text2SemanticLightningModule
         self.t2s_accel = None
-        self.vits_model: SynthesizerTrn | SynthesizerTrnV3 = None
-        self.bert_tokenizer: AutoTokenizer = None
-        self.bert_model: AutoModelForMaskedLM = None
-        self.cnhuhbert_model: CNHubert = None
-        self.vocoder = None
-        self.sr_model: AP_BWE = None
-        self.sv_model = None
+        self.vits_model: SynthesizerTrn | SynthesizerTrnV3
+        self.bert_tokenizer: PreTrainedTokenizerBase
+        self.bert_model: torch.nn.Module
+        self.cnhuhbert_model: CNHubert
+        self.vocoder: BigVGAN | Generator | None = None
+        self.sr_model: AP_BWE | None = None
+        self.sv_model: SV | None = None
         self.sr_model_not_exist: bool = False
 
         self.vocoder_configs: dict = {
@@ -667,12 +672,16 @@ class TTS:
                 lora_alpha=lora_rank,
                 init_lora_weights=True,
             )
-            vits_model.cfm = get_peft_model(vits_model.cfm, lora_config)
+            cfm_module = vits_model.cfm
+            assert isinstance(cfm_module, torch.nn.Module)
+            # LoRA 包装后不再是原来的 CFM 类型，赋值处只做定向的类型忽略
+            peft_model = get_peft_model(cfm_module, lora_config)
+            vits_model.cfm = peft_model  # type: ignore[reportAttributeAccessIssue]
             print(
                 f"Loading LoRA weights from {weights_path}. {vits_model.load_state_dict(dict_s2['weight'], strict=False)}"
             )
 
-            vits_model.cfm = vits_model.cfm.merge_and_unload()
+            vits_model.cfm = peft_model.merge_and_unload()  # type: ignore[reportAttributeAccessIssue]
 
         vits_model = vits_model.to(self.configs.device)
         vits_model = vits_model.eval()
@@ -766,6 +775,7 @@ class TTS:
             self.vocoder_configs["upsample_rate"] = 480
             self.vocoder_configs["overlapped_len"] = 12
 
+        assert self.vocoder is not None, f"init_vocoder() did not create a vocoder for {version}"
         self.vocoder = self.vocoder.eval()
         self._vocoder_version = version
         if self.configs.is_half == True:
@@ -777,7 +787,7 @@ class TTS:
         if self.sr_model is not None:
             return
         try:
-            self.sr_model: AP_BWE = AP_BWE(self.configs.device, DictToAttrRecursive)
+            self.sr_model = AP_BWE(self.configs.device, DictToAttrRecursive)
             self.sr_model_not_exist = False
         except FileNotFoundError:
             print(i18n("你没有下载超分模型的参数，因此不进行超分。如想超分请先参照教程把文件下载好"))
@@ -956,7 +966,8 @@ class TTS:
         if axis < 0:
             axis += ndim
         dtype: torch.dtype = seq.dtype
-        pad_value = torch.tensor(pad_value, dtype=dtype)
+        # F.pad 的类型存根只接受标量；这里沿用与序列同 dtype 的 0 维张量作为填充值
+        pad_value_t = cast(float, torch.tensor(pad_value, dtype=dtype))
         seq_lengths = [seq.shape[axis] for seq in sequences]
         if max_length is None:
             max_length = max(seq_lengths)
@@ -966,7 +977,7 @@ class TTS:
         padded_sequences = []
         for seq, length in zip(sequences, seq_lengths):
             padding = [0] * axis + [0, max_length - length] + [0] * (ndim - axis - 1)
-            padded_seq = torch.nn.functional.pad(seq, padding, value=pad_value)
+            padded_seq = torch.nn.functional.pad(seq, padding, value=pad_value_t)
             padded_sequences.append(padded_seq)
         batch = torch.stack(padded_sequences)
         return batch
@@ -1196,6 +1207,9 @@ class TTS:
         """
         ########## variables initialization ###########
         self.stop_flag: bool = False
+        # T2S 的早停长度：init_t2s_weights() 加载权重后才有 max_sec
+        assert self.configs.max_sec is not None, "T2S 权重尚未加载"
+        early_stop_num = self.configs.hz * self.configs.max_sec
         text: str = inputs.get("text", "")
         text_lang: str = inputs.get("text_lang", "")
         ref_audio_path: str = inputs.get("ref_audio_path", "")
@@ -1243,13 +1257,14 @@ class TTS:
                 parallel_infer = False
             else:
                 print(i18n("流式推理模式已开启"))
-            self.t2s_model.model.infer_panel = self.t2s_model.model.infer_panel_naive
+            # 按推理模式动态替换 T2S 解码器的 infer_panel（三种实现的签名不同，赋值处只做定向的类型忽略）
+            self.t2s_model.model.infer_panel = self.t2s_model.model.infer_panel_naive  # type: ignore[reportAttributeAccessIssue]
         elif parallel_infer:
             print(i18n("并行推理模式已开启"))
-            self.t2s_model.model.infer_panel = self.t2s_model.model.infer_panel_batch_infer
+            self.t2s_model.model.infer_panel = self.t2s_model.model.infer_panel_batch_infer  # type: ignore[reportAttributeAccessIssue]
         else:
             print(i18n("串行推理模式已开启"))
-            self.t2s_model.model.infer_panel = self.t2s_model.model.infer_panel_naive_batched
+            self.t2s_model.model.infer_panel = self.t2s_model.model.infer_panel_naive_batched  # type: ignore[reportAttributeAccessIssue]
 
         if return_fragment and streaming_mode:
             print(i18n("流式推理模式不支持分段返回，已自动关闭分段返回"))
@@ -1334,14 +1349,44 @@ class TTS:
 
         ###### text preprocessing ########
         t1 = time.perf_counter()
-        data: list = None
+        data: list = []
+        # batch_index_list 只在整段处理时由 to_batch 填充
+        batch_index_list: list | None = None
+
+        def make_batch(batch_texts: list) -> dict | None:
+            batch_data = []
+            print(f"############ {i18n('提取文本Bert特征')} ############")
+            for text in tqdm(batch_texts):
+                phones, bert_features, norm_text = self.text_preprocessor.segment_and_extract_feature_for_text(
+                    text, text_lang, self.configs.version
+                )
+                if phones is None:
+                    continue
+                res = {
+                    "phones": phones,
+                    "bert_features": bert_features,
+                    "norm_text": norm_text,
+                }
+                batch_data.append(res)
+            if len(batch_data) == 0:
+                return None
+            batch, _ = self.to_batch(
+                batch_data,
+                prompt_data=self.prompt_cache if not no_prompt_text else None,
+                batch_size=batch_size,
+                threshold=batch_threshold,
+                split_bucket=False,
+                device=self.configs.device,
+                precision=self.precision,
+            )
+            return batch[0]
+
         if not (return_fragment or streaming_mode):
             data = self.text_preprocessor.preprocess(text, text_lang, text_split_method, self.configs.version)
             if len(data) == 0:
                 yield 16000, np.zeros(16000, dtype=np.int16)
                 return
 
-            batch_index_list: list = None
             data, batch_index_list = self.to_batch(
                 data,
                 prompt_data=self.prompt_cache if not no_prompt_text else None,
@@ -1360,34 +1405,6 @@ class TTS:
                     data.append([])
                 data[-1].append(texts[i])
 
-            def make_batch(batch_texts):
-                batch_data = []
-                print(f"############ {i18n('提取文本Bert特征')} ############")
-                for text in tqdm(batch_texts):
-                    phones, bert_features, norm_text = self.text_preprocessor.segment_and_extract_feature_for_text(
-                        text, text_lang, self.configs.version
-                    )
-                    if phones is None:
-                        continue
-                    res = {
-                        "phones": phones,
-                        "bert_features": bert_features,
-                        "norm_text": norm_text,
-                    }
-                    batch_data.append(res)
-                if len(batch_data) == 0:
-                    return None
-                batch, _ = self.to_batch(
-                    batch_data,
-                    prompt_data=self.prompt_cache if not no_prompt_text else None,
-                    batch_size=batch_size,
-                    threshold=batch_threshold,
-                    split_bucket=False,
-                    device=self.configs.device,
-                    precision=self.precision,
-                )
-                return batch[0]
-
         t2 = time.perf_counter()
         try:
             print("############ 推理 ############")
@@ -1399,16 +1416,17 @@ class TTS:
             output_sr = self.configs.sampling_rate if not self.configs.use_vocoder else self.vocoder_configs["sr"]
             for item in data:
                 t3 = time.perf_counter()
+                batch_audio_fragment: list = []
                 if return_fragment or streaming_mode:
                     item = make_batch(item)
                     if item is None:
                         continue
 
-                batch_phones: list[torch.LongTensor] = item["phones"]
+                batch_phones: list[torch.Tensor] = item["phones"]
                 # batch_phones:torch.LongTensor = item["phones"]
-                all_phoneme_ids: torch.LongTensor = item["all_phones"]
-                all_phoneme_lens: torch.LongTensor = item["all_phones_len"]
-                all_bert_features: torch.LongTensor = item["all_bert_features"]
+                all_phoneme_ids: torch.Tensor = item["all_phones"]
+                all_phoneme_lens: torch.Tensor = item["all_phones_len"]
+                all_bert_features: torch.Tensor = item["all_bert_features"]
                 norm_text: str = item["norm_text"]
                 max_len = item["max_len"]
 
@@ -1422,12 +1440,15 @@ class TTS:
 
                 refer_audio_spec = []
 
-                sv_emb = [] if self.is_v2pro else None
+                sv_emb: list | None = []
                 for spec, audio_tensor in self.prompt_cache["refer_spec"]:
                     spec = spec.to(dtype=self.precision, device=self.configs.device)
                     refer_audio_spec.append(spec)
                     if self.is_v2pro:
+                        assert self.sv_model is not None
                         sv_emb.append(self.sv_model.compute_embedding3(audio_tensor))
+                if not self.is_v2pro:
+                    sv_emb = None  # 只有 v2Pro 需要 SV 模型给出的说话人向量
 
                 if not streaming_mode:
                     print(f"############ {i18n('预测语义Token')} ############")
@@ -1444,14 +1465,12 @@ class TTS:
                             use_cuda_graph=use_cuda_graph,
                             use_flash_attention=use_flash_attention,
                         )
-                    use_accel = self.t2s_accel is not None and self.t2s_accel.prepare(
-                        use_cuda_graph, use_flash_attention
-                    )
-                    if use_accel:
+                    t2s_accel = self.t2s_accel
+                    if t2s_accel is not None and t2s_accel.prepare(use_cuda_graph, use_flash_attention):
                         pred_semantic_list, idx_list = [], []
                         for start in range(0, len(all_phoneme_ids), accel_batch_size):
                             end = start + accel_batch_size
-                            tokens, token_lengths = self.t2s_accel.infer_batch(
+                            tokens, token_lengths = t2s_accel.infer_batch(
                                 all_phoneme_ids[start:end],
                                 all_phoneme_lens[start:end],
                                 prompt[start:end] if prompt is not None else None,
@@ -1462,13 +1481,14 @@ class TTS:
                                 top_k=top_k,
                                 top_p=top_p,
                                 temperature=temperature,
-                                early_stop_num=self.configs.hz * self.configs.max_sec,
+                                early_stop_num=early_stop_num,
                                 repetition_penalty=repetition_penalty,
                             )
                             pred_semantic_list.extend(tokens)
                             idx_list.extend(token_lengths)
                     else:
-                        pred_semantic_list, idx_list = self.t2s_model.model.infer_panel(
+                        infer_panel: Callable[..., Any] = self.t2s_model.model.infer_panel
+                        pred_semantic_list, idx_list = infer_panel(
                             all_phoneme_ids,
                             all_phoneme_lens,
                             prompt,
@@ -1476,7 +1496,7 @@ class TTS:
                             top_k=top_k,
                             top_p=top_p,
                             temperature=temperature,
-                            early_stop_num=self.configs.hz * self.configs.max_sec,
+                            early_stop_num=early_stop_num,
                             max_len=max_len,
                             repetition_penalty=repetition_penalty,
                         )
@@ -1514,7 +1534,7 @@ class TTS:
                             )
                             _batch_phones = torch.cat(batch_phones).unsqueeze(0).to(self.configs.device)
 
-                            _batch_audio_fragment = self.vits_model.decode(
+                            _batch_audio_fragment = self._vits_v2.decode(
                                 all_pred_semantic,
                                 _batch_phones,
                                 refer_audio_spec,
@@ -1534,7 +1554,7 @@ class TTS:
                                 _pred_semantic = (
                                     pred_semantic_list[i][-idx:].unsqueeze(0).unsqueeze(0)
                                 )  # .unsqueeze(0)#mq要多unsqueeze一次
-                                audio_fragment = self.vits_model.decode(
+                                audio_fragment = self._vits_v2.decode(
                                     _pred_semantic,
                                     phones,
                                     refer_audio_spec,
@@ -1573,7 +1593,8 @@ class TTS:
                     #     item.to(dtype=self.precision, device=self.configs.device)
                     #     for item in self.prompt_cache["refer_spec"]
                     # ]
-                    semantic_token_generator = self.t2s_model.model.infer_panel(
+                    infer_panel: Callable[..., Any] = self.t2s_model.model.infer_panel
+                    semantic_token_generator = infer_panel(
                         all_phoneme_ids[0].unsqueeze(0),
                         all_phoneme_lens,
                         prompt,
@@ -1581,7 +1602,7 @@ class TTS:
                         top_k=top_k,
                         top_p=top_p,
                         temperature=temperature,
-                        early_stop_num=self.configs.hz * self.configs.max_sec,
+                        early_stop_num=early_stop_num,
                         max_len=max_len,
                         repetition_penalty=repetition_penalty,
                         streaming_mode=True,
@@ -1628,6 +1649,7 @@ class TTS:
                             )
                             break
 
+                        assert semantic_tokens is not None
                         _semantic_tokens = semantic_tokens
                         print(f"semantic_tokens shape:{semantic_tokens.shape}")
 
@@ -1648,7 +1670,7 @@ class TTS:
                             # else:
                             #     token_padding_length = 0
 
-                            audio_chunk, latent, _latent_mask = self.vits_model.decode_streaming(
+                            audio_chunk, latent, _latent_mask = self._vits_v2.decode_streaming(
                                 _semantic_tokens.unsqueeze(0),
                                 phones,
                                 refer_audio_spec,
@@ -1680,6 +1702,7 @@ class TTS:
                         elif is_first_chunk and is_final:
                             is_first_chunk = False
                         elif not is_first_chunk and not is_final:
+                            assert last_audio_chunk is not None  # 到这里至少已经产出过一个 chunk
                             audio_chunk_ = self.sola_algorithm([last_audio_chunk, audio_chunk_], overlap_size)
                             audio_chunk_ = (
                                 audio_chunk_[last_audio_chunk.shape[0] - overlap_size : -overlap_size]
@@ -1749,8 +1772,6 @@ class TTS:
             # 重置模型, 否则会导致显存释放不完全。
             del self.t2s_model
             del self.vits_model
-            self.t2s_model = None
-            self.vits_model = None
             self.init_t2s_weights(self.configs.t2s_weights_path)
             self.init_vits_weights(self.configs.vits_weights_path)
             raise
@@ -1767,7 +1788,7 @@ class TTS:
 
     def audio_postprocess(
         self,
-        audio: list[torch.Tensor],
+        audio: list[list[torch.Tensor]],
         sr: int,
         batch_index_list: list | None = None,
         speed_factor: float = 1.0,
@@ -1775,6 +1796,7 @@ class TTS:
         fragment_interval: float = 0.3,
         super_sampling: bool = False,
     ) -> tuple[int, np.ndarray]:
+        zero_wav: torch.Tensor | None = None
         if fragment_interval > 0:
             zero_wav = torch.zeros(
                 int(self.configs.sampling_rate * fragment_interval),
@@ -1787,37 +1809,38 @@ class TTS:
                 max_audio = torch.abs(audio_fragment).max()  # 简单防止16bit爆音
                 if max_audio > 1:
                     audio_fragment /= max_audio
-                audio_fragment: torch.Tensor = (
-                    torch.cat([audio_fragment, zero_wav], dim=0) if fragment_interval > 0 else audio_fragment
-                )
+                if zero_wav is not None:
+                    audio_fragment = torch.cat([audio_fragment, zero_wav], dim=0)
                 audio[i][j] = audio_fragment
 
         if split_bucket:
-            audio = self.recovery_order(audio, batch_index_list)
+            assert batch_index_list is not None
+            audio_ordered = self.recovery_order(audio, batch_index_list)
         else:
             # audio = [item for batch in audio for item in batch]
-            audio = functools.reduce(operator.iadd, audio, [])
+            audio_ordered = functools.reduce(operator.iadd, audio, [])
 
-        audio = torch.cat(audio, dim=0)
+        audio_t = torch.cat(audio_ordered, dim=0)
 
         if super_sampling:
             print(f"############ {i18n('音频超采样')} ############")
             t1 = time.perf_counter()
             self.init_sr_model()
             if not self.sr_model_not_exist:
-                audio, sr = self.sr_model(audio.unsqueeze(0), sr)
-                max_audio = np.abs(audio).max()
+                assert self.sr_model is not None
+                audio_out, sr = self.sr_model(audio_t.unsqueeze(0), sr)
+                max_audio = np.abs(audio_out).max()
                 if max_audio > 1:
-                    audio /= max_audio
-                audio = (audio * 32768).astype(np.int16)
+                    audio_out /= max_audio
+                audio_out = (audio_out * 32768).astype(np.int16)
             else:
-                audio = audio.cpu().numpy()
-                audio = (audio * 32768).astype(np.int16)
+                audio_out = audio_t.cpu().numpy()
+                audio_out = (audio_out * 32768).astype(np.int16)
             t2 = time.perf_counter()
             print(f"超采样用时：{t2 - t1:.3f}s")
         else:
-            audio = audio.cpu().numpy()
-            audio = (audio * 32768).astype(np.int16)
+            audio_out = audio_t.cpu().numpy()
+            audio_out = (audio_out * 32768).astype(np.int16)
 
         # try:
         #     if speed_factor != 1.0:
@@ -1825,7 +1848,25 @@ class TTS:
         # except Exception as e:
         #     print(f"Failed to change speed of audio: \n{e}")
 
-        return sr, audio
+        return sr, audio_out
+
+    @property
+    def _vocoder(self) -> BigVGAN | Generator:
+        """当前声码器；只有 V3/V4/V5 模型（use_vocoder）才会创建。"""
+        assert self.vocoder is not None, "vocoder is only available for V3/V4/V5 models"
+        return self.vocoder
+
+    @property
+    def _vits_v3(self) -> SynthesizerTrnV3:
+        """V3/V4/V5 模型专用的接口（decode_encp、cfm）。"""
+        assert isinstance(self.vits_model, SynthesizerTrnV3), "only available for V3/V4/V5 models"
+        return self.vits_model
+
+    @property
+    def _vits_v2(self) -> SynthesizerTrn:
+        """V1/V2（含 v2Pro）模型专用的接口（decode、decode_streaming）。"""
+        assert isinstance(self.vits_model, SynthesizerTrn), "only available for V1/V2 models"
+        return self.vits_model
 
     def using_vocoder_synthesis(
         self,
@@ -1844,7 +1885,7 @@ class TTS:
             raw_entry = raw_entry[0]
         refer_audio_spec = raw_entry.to(dtype=self.precision, device=self.configs.device)
 
-        fea_ref, ge = self.vits_model.decode_encp(prompt_semantic_tokens, prompt_phones, refer_audio_spec)
+        fea_ref, ge = self._vits_v3.decode_encp(prompt_semantic_tokens, prompt_phones, refer_audio_spec)
         ref_audio: torch.Tensor = self.prompt_cache["raw_audio"]
         ref_sr = self.prompt_cache["raw_sr"]
         ref_audio = ref_audio.to(self.configs.device).float()
@@ -1859,7 +1900,7 @@ class TTS:
         mel2 = mel_fn(ref_audio) if self.configs.version == "v3" else mel_fn_v4(ref_audio)
         mel2 = norm_spec(mel2)
         if self.configs.version in V5_VERSIONS:
-            fea_todo, _ = self.vits_model.decode_encp(semantic_tokens, phones, refer_audio_spec, ge, speed)
+            fea_todo, _ = self._vits_v3.decode_encp(semantic_tokens, phones, refer_audio_spec, ge, speed)
             mel = synthesize_v5_mel(
                 self.vits_model,
                 fea_ref,
@@ -1869,7 +1910,7 @@ class TTS:
                 cfg_rate,
             )
             with torch.inference_mode():
-                return self.vocoder(denorm_spec(mel).to(self.precision))[0, 0]
+                return self._vocoder(denorm_spec(mel).to(self.precision))[0, 0]
         T_min = min(mel2.shape[2], fea_ref.shape[2])
         mel2 = mel2[:, :, :T_min]
         fea_ref = fea_ref[:, :, :T_min]
@@ -1882,7 +1923,7 @@ class TTS:
         chunk_len = T_chunk - T_min
 
         mel2 = mel2.to(self.precision)
-        fea_todo, ge = self.vits_model.decode_encp(semantic_tokens, phones, refer_audio_spec, ge, speed)
+        fea_todo, ge = self._vits_v3.decode_encp(semantic_tokens, phones, refer_audio_spec, ge, speed)
 
         cfm_resss = []
         idx = 0
@@ -1893,7 +1934,7 @@ class TTS:
             idx += chunk_len
             fea = torch.cat([fea_ref, fea_todo_chunk], 2).transpose(2, 1)
 
-            cfm_res = self.vits_model.cfm.inference(
+            cfm_res = self._vits_v3.cfm.inference(
                 fea,
                 torch.LongTensor([fea.size(1)]).to(fea.device),
                 mel2,
@@ -1910,7 +1951,7 @@ class TTS:
         cfm_res = denorm_spec(cfm_res)
 
         with torch.inference_mode():
-            wav_gen = self.vocoder(cfm_res)
+            wav_gen = self._vocoder(cfm_res)
             audio = wav_gen[0][0]  # .cpu().detach().numpy()
 
         return audio
@@ -1944,7 +1985,7 @@ class TTS:
             raw_entry = raw_entry[0]
         refer_audio_spec = raw_entry.to(dtype=self.precision, device=self.configs.device)
 
-        fea_ref, ge = self.vits_model.decode_encp(prompt_semantic_tokens, prompt_phones, refer_audio_spec)
+        fea_ref, ge = self._vits_v3.decode_encp(prompt_semantic_tokens, prompt_phones, refer_audio_spec)
         ref_audio: torch.Tensor = self.prompt_cache["raw_audio"]
         ref_sr = self.prompt_cache["raw_sr"]
         ref_audio = ref_audio.to(self.configs.device).float()
@@ -1982,7 +2023,7 @@ class TTS:
             semantic_tokens = (
                 semantic_tokens_list[i][-idx:].unsqueeze(0).unsqueeze(0)
             )  # .unsqueeze(0)#mq要多unsqueeze一次
-            feat, _ = self.vits_model.decode_encp(semantic_tokens, phones, refer_audio_spec, ge, speed)
+            feat, _ = self._vits_v3.decode_encp(semantic_tokens, phones, refer_audio_spec, ge, speed)
             feat_list.append(feat)
             feat_lens.append(feat.shape[2])
 
@@ -2010,7 +2051,7 @@ class TTS:
         bs = feat_chunks.shape[0]
         fea_ref = fea_ref.repeat(bs, 1, 1)
         fea = torch.cat([fea_ref, feat_chunks], 2).transpose(2, 1)
-        pred_spec = self.vits_model.cfm.inference(
+        pred_spec = self._vits_v3.cfm.inference(
             fea,
             torch.LongTensor([fea.size(1)]).to(fea.device),
             mel2,
@@ -2025,7 +2066,7 @@ class TTS:
         pred_spec = denorm_spec(pred_spec)
 
         with torch.no_grad():
-            wav_gen = self.vocoder(pred_spec)
+            wav_gen = self._vocoder(pred_spec)
             audio = wav_gen[0][0]  # .cpu().detach().numpy()
 
         audio_fragments = []

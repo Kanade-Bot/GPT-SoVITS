@@ -28,6 +28,8 @@ from GPT_SoVITS.f5_tts.model.modules import (
 
 
 class TextEmbedding(nn.Module):
+    freqs_cis: torch.Tensor  # registered buffer when conv_layers > 0
+
     def __init__(self, text_dim, conv_layers=0, conv_mult=2):
         super().__init__()
         if conv_layers > 0:
@@ -40,7 +42,7 @@ class TextEmbedding(nn.Module):
         else:
             self.extra_modeling = False
 
-    def forward(self, text: int["b nt"], seq_len, drop_text=False):
+    def forward(self, text: torch.Tensor, seq_len, drop_text=False):
         batch, _text_len = text.shape[0], text.shape[1]
 
         if drop_text:  # cfg for text
@@ -72,7 +74,7 @@ class InputEmbedding(nn.Module):
         self.proj = nn.Linear(mel_dim * 2 + text_dim, out_dim)
         self.conv_pos_embed = ConvPositionEmbedding(dim=out_dim)
 
-    def forward(self, x: float["b n d"], cond: float["b n d"], text_embed: float["b n d"], drop_audio_cond=False):
+    def forward(self, x: torch.Tensor, cond: torch.Tensor, text_embed: torch.Tensor, drop_audio_cond=False):
         if drop_audio_cond:  # cfg for cond audio
             cond = torch.zeros_like(cond)
 
@@ -150,8 +152,8 @@ class DiT(nn.Module):
 
     def forward(  # x, prompt_x, x_lens, t, style,cond
         self,  # d is channel,n is T
-        x0: float["b n d"],  # nosied input audio
-        cond0: float["b n d"],  # masked cond audio
+        x0: torch.Tensor,  # nosied input audio
+        cond0: torch.Tensor,  # masked cond audio
         x_lens,
         time: torch.Tensor,  # time step
         dt_base_bootstrap=None,
@@ -226,12 +228,12 @@ class DiT(nn.Module):
     # ---------------------------------------------------------------------------------
     def trunk(
         self,
-        x0,
-        cond0,
+        x0: torch.Tensor,
+        cond0: torch.Tensor,
         x_lens,
-        time,
+        time: torch.Tensor,
         dt_base_bootstrap=None,
-        text0=None,
+        text0: torch.Tensor | None = None,
         drop_audio_cond=False,
         drop_text=False,
         infer=False,
@@ -243,6 +245,7 @@ class DiT(nn.Module):
         text_embed = None
         x = x0.transpose(2, 1)
         cond = cond0.transpose(2, 1)
+        assert text0 is not None
         text = text0.transpose(2, 1)
         mask = (
             static_cache["mask"]

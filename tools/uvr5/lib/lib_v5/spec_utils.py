@@ -1,4 +1,5 @@
 import math
+from typing import Any
 
 import librosa
 import numpy as np
@@ -145,6 +146,7 @@ def spectrogram_to_wave(spec, hop_length, mid_side, mid_side_b2, reverse):
 
 def cmb_spectrogram_to_wave(spec_m, mp, extra_bins_h=None, extra_bins=None):
     wave_band = {}
+    wave: Any = None  # accumulated from the lowest band upwards; always set before it is read
     bands_n = len(mp.param["band"])
     offset = 0
 
@@ -157,6 +159,7 @@ def cmb_spectrogram_to_wave(spec_m, mp, extra_bins_h=None, extra_bins=None):
         offset += h
         if d == bands_n:  # higher
             if extra_bins_h:  # if --high_end_process bypass
+                assert extra_bins is not None
                 max_bin = bp["n_fft"] // 2
                 spec_s[:, max_bin - extra_bins_h : max_bin, :] = extra_bins[:, :extra_bins_h, :]
             if bp["hpf_start"] > 0:

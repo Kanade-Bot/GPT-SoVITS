@@ -48,7 +48,8 @@ class SinePositionalEmbedding(nn.Module):
         self.dropout = torch.nn.Dropout(p=dropout)
 
         self.reverse = False
-        self.pe = None
+        # extend_pe 会按需重建；先用长度为 0 的占位张量，保证 pe 始终是 Tensor
+        self.pe: torch.Tensor = torch.empty(1, 0)
         self.extend_pe(torch.tensor(0.0).expand(1, 4000))
 
     def extend_pe(self, x):

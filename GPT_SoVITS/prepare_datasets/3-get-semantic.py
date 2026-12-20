@@ -9,6 +9,14 @@ if "_CUDA_VISIBLE_DEVICES" in os.environ:
 opt_dir = os.environ.get("opt_dir")
 pretrained_s2G = os.environ.get("pretrained_s2G")
 s2config_path = os.environ.get("s2config_path")
+assert (
+    inp_text is not None
+    and i_part is not None
+    and all_parts is not None
+    and opt_dir is not None
+    and pretrained_s2G is not None
+    and s2config_path is not None
+)
 
 if os.path.exists(pretrained_s2G):
     ...

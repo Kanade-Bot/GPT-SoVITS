@@ -22,7 +22,7 @@ class Roformer_Loader:
         return config
 
     def get_default_config(self):
-        default_config = None
+        default_config: dict = {}
         if self.model_type == "bs_roformer":
             # Use model_bs_roformer_ep_368_sdr_12.9628.yaml and model_bs_roformer_ep_317_sdr_12.9755.yaml as default configuration files
             # Other BS_Roformer models may not be compatible
@@ -260,7 +260,7 @@ class Roformer_Loader:
         self.device = device
         self.is_half = is_half
         self.model_type = None
-        self.config = None
+        self.config: dict = {}  # filled just below: the default config or the yaml file
 
         # get model_type, first try:
         if "bs_roformer" in model_path.lower() or "bsroformer" in model_path.lower():
@@ -289,6 +289,7 @@ class Roformer_Loader:
 
         print(f"Detected model type: {self.model_type}")
         model = self.get_model_from_config()
+        assert model is not None
         state_dict = torch.load(model_path, map_location="cpu")
         model.load_state_dict(state_dict)
 

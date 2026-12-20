@@ -48,7 +48,7 @@ class ConvPositionEmbedding(nn.Module):
             nn.Mish(),
         )
 
-    def forward(self, x: float["b n d"], mask: bool["b n"] | None = None):
+    def forward(self, x: torch.Tensor, mask: torch.Tensor | None = None):
         if mask is not None:
             mask = mask[..., None]
             x = x.masked_fill(~mask, 0.0)
@@ -236,8 +236,8 @@ class Attention(nn.Module):
 
     def forward(
         self,
-        x: float["b n d"],  # noised input x
-        mask: bool["b n"] | None = None,
+        x: torch.Tensor,  # noised input x
+        mask: torch.Tensor | None = None,
         rope=None,  # rotary position embedding for x
     ) -> torch.Tensor:
         return self.processor(self, x, mask=mask, rope=rope)
@@ -255,10 +255,10 @@ class AttnProcessor:
     def __call__(
         self,
         attn: Attention,
-        x: float["b n d"],  # noised input x
-        mask: bool["b n"] | None = None,
+        x: torch.Tensor,  # noised input x
+        mask: torch.Tensor | None = None,
         rope=None,  # rotary position embedding
-    ) -> torch.FloatTensor:
+    ) -> torch.Tensor:
         batch_size = x.shape[0]
 
         # `sample` projections.
@@ -271,8 +271,8 @@ class AttnProcessor:
             freqs, xpos_scale = rope
             q_xpos_scale, k_xpos_scale = (xpos_scale, xpos_scale**-1.0) if xpos_scale is not None else (1.0, 1.0)
 
-            query = apply_rotary_pos_emb(query, freqs, q_xpos_scale)
-            key = apply_rotary_pos_emb(key, freqs, k_xpos_scale)
+            query = apply_rotary_pos_emb(query, freqs, q_xpos_scale)  # type: ignore[reportArgumentType]
+            key = apply_rotary_pos_emb(key, freqs, k_xpos_scale)  # type: ignore[reportArgumentType]
 
         # attention
         inner_dim = key.shape[-1]

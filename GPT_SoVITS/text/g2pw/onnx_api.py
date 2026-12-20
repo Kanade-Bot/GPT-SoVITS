@@ -6,7 +6,7 @@ import json
 import os
 import warnings
 import zipfile
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import onnxruntime
@@ -103,7 +103,7 @@ class _G2PWBaseOnnxConverter:
         enable_non_tradional_chinese: bool = False,
     ):
         self.model_dir = download_and_decompress(model_dir)
-        self.config = load_config(config_path=os.path.join(self.model_dir, "config.py"), use_default=True)
+        self.config = load_config(config_path=os.path.join(self.model_dir, "config.py"), use_default=True)  # type: ignore[reportArgumentType]
 
         self.model_source = model_source if model_source else self.config.model_source
         self.enable_opencc = enable_non_tradional_chinese
@@ -187,7 +187,7 @@ class _G2PWBaseOnnxConverter:
         # 聚焦到多音字附近上下文，默认左右各16字；设为0表示关闭裁剪（整句）。
         self.polyphonic_context_chars = max(0, int(os.getenv("g2pw_polyphonic_context_chars", "16")))
 
-    def _convert_bopomofo_to_pinyin(self, bopomofo: str) -> str:
+    def _convert_bopomofo_to_pinyin(self, bopomofo: str) -> str | None:
         tone = bopomofo[-1]
         assert tone in "12345"
         component = self.bopomofo_convert_dict.get(bopomofo[:-1])
@@ -247,7 +247,7 @@ class _G2PWBaseOnnxConverter:
         for sent_id, sent in enumerate(sentences):
             sent_s = tranditional_to_simplified(sent)
             pypinyin_result = pinyin(sent_s, neutral_tone_with_five=True, style=Style.TONE3)
-            partial_result = [None] * len(sent)
+            partial_result: list[str | None] = [None] * len(sent)
             polyphonic_indices: list[int] = []
             for i, char in enumerate(sent):
                 if char in self.polyphonic_chars_new:
@@ -276,7 +276,8 @@ class _G2PWBaseOnnxConverter:
                     sent_ids.append(sent_id)
 
             partial_results.append(partial_result)
-        return texts, model_query_ids, result_query_ids, sent_ids, partial_results
+        # partial_result 里的 None 是占位，多音字位置随后由模型结果填上；对外的约定仍是 str
+        return texts, model_query_ids, result_query_ids, sent_ids, cast("list[list[str]]", partial_results)
 
     def _predict(self, model_input: dict[str, Any]) -> tuple[list[str], list[float]]:
         raise NotImplementedError

@@ -365,7 +365,7 @@ class WsNode:
     # ------------------------------------------------------------------ #
     # 请求受理：校验 → accept / reject
     # ------------------------------------------------------------------ #
-    def _check_path(self, path: str, what: str) -> str:
+    def _check_path(self, path: object, what: str) -> str:
         if not isinstance(path, str) or not path:
             raise ProtocolError(1004, f"{what} is required")
         real = os.path.realpath(path)
@@ -504,6 +504,7 @@ class WsNode:
             log.info("[ %s ] 拒绝 %d: %s", rid, e.code, e.message)
             return
 
+        assert isinstance(rid, str)  # _validate() 已校验过 id
         job = Job(ws, rid, req, level)
         await self._send_json(ws, "tts.accept", rid, {"queue_position": self.queue.qsize()})
         log.info(
@@ -526,7 +527,7 @@ class WsNode:
             await self._send_json(ws, "tts.cancel.ack", rid)
             return
         # 队列里未开始的：打标记，worker 取出时直接跳过
-        for qjob in list(self.queue._queue):
+        for qjob in list(self.queue._queue):  # type: ignore[reportAttributeAccessIssue]
             if qjob.rid == rid:
                 qjob.cancel = True
                 log.info("[ %s ] 取消（排队中）", rid)
@@ -684,7 +685,7 @@ class WsNode:
                 track_no = 0
                 total = 0
                 frags = 0
-                sr_ref = None
+                sr_ref: int | None = None
                 while True:
                     item = await self._next_chunk(loop, gen)
                     if item is STREAM_END:
@@ -707,6 +708,7 @@ class WsNode:
                     return
                 if frags == 0:
                     raise ProtocolError(2004, "TTS produced no audio")
+                assert sr_ref is not None
                 infer_t = time.perf_counter() - t0
                 await self._send_json(
                     ws,
@@ -727,7 +729,7 @@ class WsNode:
                 # 流式 2/3：先 stream 轨（PCM 边推边发），再由节点拼接出 final 轨
                 # 注：本 fork 流式 chunk 采样率 = output_sr（v2=32000），错误哨兵是
                 # 16000 静音 → 用 sr 一致性过滤
-                sr_stream = None
+                sr_stream: int | None = None
                 parts: list[np.ndarray] = []
                 stream_bytes = 0
                 stream_open = False
@@ -780,6 +782,7 @@ class WsNode:
                     return
                 if not parts:
                     raise ProtocolError(2004, "TTS produced no audio")
+                assert sr_stream is not None
                 full = np.concatenate(parts)
                 sr_final = sr_stream
                 blob = pack_audio(full, sr_final, job.media_type)

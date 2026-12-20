@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import traceback
+from typing import Any
 
 import librosa
 import numpy as np
@@ -124,6 +125,7 @@ def plot_spectrogram_to_numpy(spectrogram):
         mpl_logger = logging.getLogger("matplotlib")
         mpl_logger.setLevel(logging.WARNING)
     import matplotlib.pylab as plt
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     fig, ax = plt.subplots(figsize=(10, 2))
     im = ax.imshow(spectrogram, aspect="auto", origin="lower", interpolation="none")
@@ -132,9 +134,11 @@ def plot_spectrogram_to_numpy(spectrogram):
     plt.ylabel("Channels")
     plt.tight_layout()
 
+    # 上面已切到 Agg 后端；按实际画布类型收窄后取 RGBA 缓冲
+    assert isinstance(fig.canvas, FigureCanvasAgg)
     fig.canvas.draw()
-    data = np.fromstring(fig.canvas.tostring_rgb(), dtype=np.uint8, sep="")
-    data = data.reshape(fig.canvas.get_width_height()[::-1] + (3,))
+    # matplotlib 3.10 起移除了 tostring_rgb()；buffer_rgba() 多一个 alpha 通道，这里丢掉它保持 (H, W, 3)
+    data = np.ascontiguousarray(np.array(fig.canvas.buffer_rgba())[..., :3])
     plt.close()
     return data
 
@@ -149,6 +153,7 @@ def plot_alignment_to_numpy(alignment, info=None):
         mpl_logger = logging.getLogger("matplotlib")
         mpl_logger.setLevel(logging.WARNING)
     import matplotlib.pylab as plt
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     fig, ax = plt.subplots(figsize=(6, 4))
     im = ax.imshow(
@@ -165,9 +170,9 @@ def plot_alignment_to_numpy(alignment, info=None):
     plt.ylabel("Encoder timestep")
     plt.tight_layout()
 
+    assert isinstance(fig.canvas, FigureCanvasAgg)
     fig.canvas.draw()
-    data = np.fromstring(fig.canvas.tostring_rgb(), dtype=np.uint8, sep="")
-    data = data.reshape(fig.canvas.get_width_height()[::-1] + (3,))
+    data = np.ascontiguousarray(np.array(fig.canvas.buffer_rgba())[..., :3])
     plt.close()
     return data
 
@@ -213,13 +218,14 @@ def get_hparams(init=True, stage=1):
     config = json.loads(data)
 
     hparams = HParams(**config)
-    hparams.pretrain = args.pretrain
-    hparams.resume_step = args.resume_step
+    # HParams 的字段来自配置文件，是动态属性，用下标形式读写
+    hparams["pretrain"] = args.pretrain
+    hparams["resume_step"] = args.resume_step
     # hparams.data.exp_dir = args.exp_dir
     if stage == 1:
-        model_dir = hparams.s1_ckpt_dir
+        model_dir = hparams["s1_ckpt_dir"]
     else:
-        model_dir = hparams.s2_ckpt_dir
+        model_dir = hparams["s2_ckpt_dir"]
     config_save_path = os.path.join(model_dir, "config.json")
 
     if not os.path.exists(model_dir):
@@ -241,8 +247,14 @@ def clean_checkpoints(path_to_models="logs/44k/", n_ckpts_to_keep=2, sort_by_tim
     """
     import re
 
+    ckpt_step_pattern = re.compile(r"._(\d+)\.pth")
+
+    def name_key(_f: str) -> int:
+        match = ckpt_step_pattern.match(_f)
+        assert match is not None, f"unexpected checkpoint file name: {_f}"
+        return int(match.group(1))
+
     ckpts_files = [f for f in os.listdir(path_to_models) if os.path.isfile(os.path.join(path_to_models, f))]
-    name_key = lambda _f: int(re.compile(r"._(\d+)\.pth").match(_f).group(1))
     time_key = lambda _f: os.path.getmtime(os.path.join(path_to_models, _f))
     sort_key = time_key if sort_by_time else name_key
     x_sorted = lambda _x: sorted(
@@ -265,7 +277,7 @@ def get_hparams_from_dir(model_dir):
     config = json.loads(data)
 
     hparams = HParams(**config)
-    hparams.model_dir = model_dir
+    hparams["model_dir"] = model_dir
     return hparams
 
 
@@ -342,6 +354,11 @@ class HParams:
 
     def __repr__(self):
         return self.__dict__.__repr__()
+
+    def __getattr__(self, key: str) -> Any:
+        # every config key becomes an attribute (see __init__ / __setitem__); this only runs for
+        # missing keys and raises the same AttributeError as before
+        raise AttributeError(f"'{type(self).__name__}' object has no attribute {key!r}")
 
 
 if __name__ == "__main__":

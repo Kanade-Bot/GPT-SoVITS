@@ -28,8 +28,12 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Any
 
 import torch
+
+if TYPE_CHECKING:
+    from f5_tts.model import DiT
 
 __all__ = [
     "MODES",
@@ -190,9 +194,10 @@ class DBCacheMixin:
     and the object layout of an existing checkpoint-compatible model is untouched.
     """
 
-    dbcache_spec = None  # DBCacheConfig or request dict of dbcache_* fields
-    last_dbcache_stats = None  # stats of the most recent inference() call
-    _dbcache_cum = None  # accumulated over all calls (reset by dbcache_stats)
+    estimator: DiT  # provided by the host class (CFM / CFMV5)
+    dbcache_spec: DBCacheConfig | dict | None = None  # DBCacheConfig or request dict of dbcache_* fields
+    last_dbcache_stats: dict | None = None  # stats of the most recent inference() call
+    _dbcache_cum: dict[str, Any] | None = None  # accumulated over all calls (reset by dbcache_stats)
 
     # ------------------------------------------------------------------ config
     @property

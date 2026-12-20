@@ -1,6 +1,7 @@
 # modified from https://github.com/yangdongchao/SoundStorm/blob/master/soundstorm/s1/AR/models/t2s_model.py
 # reference: https://github.com/lifeiteng/vall-e
 import math
+from typing import cast
 
 import torch
 from torch import nn
@@ -175,9 +176,9 @@ class T2SBlock:
         x: torch.Tensor,
         k_cache: torch.Tensor,
         v_cache: torch.Tensor,
-        attn_mask: torch.Tensor = None,
+        attn_mask: torch.Tensor | None = None,
         torch_sdpa: bool = True,
-    ):
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         q, k, v = F.linear(x, self.qkv_w, self.qkv_b).chunk(3, dim=-1)
 
         k_cache = torch.cat([k_cache, k], dim=1)
@@ -243,9 +244,9 @@ class T2STransformer:
         x: torch.Tensor,
         k_cache: list[torch.Tensor],
         v_cache: list[torch.Tensor],
-        attn_mask: torch.Tensor = None,
+        attn_mask: torch.Tensor | None = None,
         torch_sdpa: bool = True,
-    ):
+    ) -> tuple[torch.Tensor, list[torch.Tensor], list[torch.Tensor]]:
         for i in range(self.num_blocks):
             x, k_cache[i], v_cache[i] = self.blocks[i].decode_next_token(
                 x, k_cache[i], v_cache[i], attn_mask, torch_sdpa
@@ -437,7 +438,8 @@ class Text2SemanticDecoder(nn.Module):
         acc = self.ar_accuracy_metric(logits.permute(0, 2, 1).detach(), targets).item()
 
         A_logits, R_logits = get_batch_logps(logits, reject_logits, targets, reject_targets)
-        loss_2, _, _ = dpo_loss(A_logits, R_logits, 0, 0, 0.2, reference_free=True)
+        zero_ref = torch.zeros((), device=A_logits.device, dtype=A_logits.dtype)
+        loss_2, _, _ = dpo_loss(A_logits, R_logits, zero_ref, zero_ref, 0.2, reference_free=True)
 
         loss = loss_1 + loss_2
 
@@ -578,12 +580,12 @@ class Text2SemanticDecoder(nn.Module):
 
     def infer_panel_batch_infer(
         self,
-        x: list[torch.LongTensor],  #####全部文本token
-        x_lens: torch.LongTensor,
-        prompts: torch.LongTensor,  ####参考音频token
-        bert_feature: list[torch.LongTensor],
+        x_items: list[torch.Tensor],  #####全部文本token
+        x_lens: torch.Tensor,
+        prompts: torch.Tensor | None,  ####参考音频token
+        bert_feature: list[torch.Tensor],
         top_k: int = -100,
-        top_p: int = 100,
+        top_p: float = 100,
         early_stop_num: int = -1,
         temperature: float = 1.0,
         repetition_penalty: float = 1.35,
@@ -592,7 +594,7 @@ class Text2SemanticDecoder(nn.Module):
         if prompts is None:
             print("Warning: Prompt free is not supported batch_infer! switch to naive_infer")
             return self.infer_panel_naive_batched(
-                x,
+                x_items,
                 x_lens,
                 prompts,
                 bert_feature,
@@ -605,7 +607,7 @@ class Text2SemanticDecoder(nn.Module):
 
         max_len = kwargs.get("max_len", x_lens.max())
         x_list = []
-        for x_item, bert_item in zip(x, bert_feature):
+        for x_item, bert_item in zip(x_items, bert_feature):
             # max_len = max(max_len, x_item.shape[0], bert_item.shape[1])
             x_item = self.ar_text_embedding(x_item.unsqueeze(0))
             x_item = x_item + self.bert_proj(bert_item.transpose(0, 1).unsqueeze(0))
@@ -623,8 +625,8 @@ class Text2SemanticDecoder(nn.Module):
         x_len = x.shape[1]
         stop = False
 
-        k_cache = None
-        v_cache = None
+        k_cache: list[torch.Tensor] = []
+        v_cache: list[torch.Tensor] = []
         ###################  first step ##########################
         assert y is not None, "Error: Prompt free is not supported batch_infer!"
         ref_free = False
@@ -691,9 +693,9 @@ class Text2SemanticDecoder(nn.Module):
         # [PAD, PAD, PAD, 1, 2, 3,   4,   5,   6]]
 
         ###### decode #####
-        y_list = [None] * y.shape[0]
+        y_list: list[torch.Tensor | None] = [None] * y.shape[0]
         batch_idx_map = list(range(y.shape[0]))
-        idx_list = [None] * y.shape[0]
+        idx_list: list[int | None] = [None] * y.shape[0]
         for idx in tqdm(range(1500)):
             if idx == 0:
                 xy_dec, k_cache, v_cache = self.t2s_transformer.process_prompt(xy_pos, attn_mask, None)
@@ -778,12 +780,12 @@ class Text2SemanticDecoder(nn.Module):
 
     def infer_panel_naive_batched(
         self,
-        x: list[torch.LongTensor],  #####全部文本token
-        x_lens: torch.LongTensor,
-        prompts: torch.LongTensor,  ####参考音频token
-        bert_feature: list[torch.LongTensor],
+        x: list[torch.Tensor],  #####全部文本token
+        x_lens: torch.Tensor,
+        prompts: torch.Tensor | None,  ####参考音频token
+        bert_feature: list[torch.Tensor],
         top_k: int = -100,
-        top_p: int = 100,
+        top_p: float = 100,
         early_stop_num: int = -1,
         temperature: float = 1.0,
         repetition_penalty: float = 1.35,
@@ -806,6 +808,7 @@ class Text2SemanticDecoder(nn.Module):
                     **kwargs,
                 )
             )
+            assert y is not None  # 非流式模式下生成器最后 yield 的一定是完整张量
             y_list.append(y[0])
             idx_list.append(idx)
 
@@ -813,12 +816,12 @@ class Text2SemanticDecoder(nn.Module):
 
     def infer_panel_naive(
         self,
-        x: torch.LongTensor,  #####全部文本token
-        x_lens: torch.LongTensor,
-        prompts: torch.LongTensor,  ####参考音频token
-        bert_feature: torch.LongTensor,
+        x: torch.Tensor,  #####全部文本token
+        x_lens: torch.Tensor,
+        prompts: torch.Tensor | None,  ####参考音频token
+        bert_feature: torch.Tensor,
         top_k: int = -100,
-        top_p: int = 100,
+        top_p: float = 100,
         early_stop_num: int = -1,
         temperature: float = 1.0,
         repetition_penalty: float = 1.35,
@@ -842,8 +845,8 @@ class Text2SemanticDecoder(nn.Module):
         stop = False
         # print(1111111,self.num_layers)
 
-        k_cache = None
-        v_cache = None
+        k_cache: list[torch.Tensor] = []
+        v_cache: list[torch.Tensor] = []
         ###################  first step ##########################
         if y is not None:
             y_emb = self.ar_audio_embedding(y)
@@ -883,6 +886,7 @@ class Text2SemanticDecoder(nn.Module):
 
         token_counter = 0
         curr_ptr = prefix_len
+        idx = 0
         for idx in tqdm(range(1500)):
             token_counter += 1
             if xy_attn_mask is not None:
@@ -958,28 +962,32 @@ class Text2SemanticDecoder(nn.Module):
 
     def infer_panel(
         self,
-        x: torch.LongTensor,  #####全部文本token
-        x_lens: torch.LongTensor,
-        prompts: torch.LongTensor,  ####参考音频token
-        bert_feature: torch.LongTensor,
+        x: torch.Tensor,  #####全部文本token
+        x_lens: torch.Tensor,
+        prompts: torch.Tensor | None,  ####参考音频token
+        bert_feature: torch.Tensor,
         top_k: int = -100,
-        top_p: int = 100,
+        top_p: float = 100,
         early_stop_num: int = -1,
         temperature: float = 1.0,
         repetition_penalty: float = 1.35,
         **kwargs,
-    ):
-        return next(
-            self.infer_panel_naive(
-                x,
-                x_lens,
-                prompts,
-                bert_feature,
-                top_k,
-                top_p,
-                early_stop_num,
-                temperature,
-                repetition_penalty,
-                **kwargs,
-            )
+    ) -> tuple[torch.Tensor, int]:
+        # infer_panel_naive only yields (Tensor, int) when streaming_mode is False (the default)
+        return cast(
+            "tuple[torch.Tensor, int]",
+            next(
+                self.infer_panel_naive(
+                    x,
+                    x_lens,
+                    prompts,
+                    bert_feature,
+                    top_k,
+                    top_p,
+                    early_stop_num,
+                    temperature,
+                    repetition_penalty,
+                    **kwargs,
+                )
+            ),
         )

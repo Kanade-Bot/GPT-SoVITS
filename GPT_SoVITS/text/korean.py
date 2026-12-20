@@ -23,7 +23,7 @@ class TaggerPos:
         node = self._tagger.parseToNode(sentence)
         while node:
             # 普通空格不会生成节点；不换行空格（U+00A0）会作为 SY 词符返回，必须保留。
-            is_boundary = node.stat in (mecab_ko.MECAB_BOS_NODE, mecab_ko.MECAB_EOS_NODE)
+            is_boundary = node.stat in (mecab_ko.MECAB_BOS_NODE, mecab_ko.MECAB_EOS_NODE)  # type: ignore[reportAttributeAccessIssue]
             if not is_boundary:
                 result.append((node.surface, node.feature.split(",")[0]))
             node = node.next
@@ -185,6 +185,7 @@ def hangul_number(num, sino=True):
     spelledout = []
     for i, digit in enumerate(num):
         i = len(num) - i - 1
+        name = ""
         if sino:
             if i == 0:
                 name = digit2name.get(digit, "")

@@ -56,8 +56,11 @@ def prepare_transformers_flash_attention() -> None:
             from tools.acceleration import _flash_attention_module
 
             if _flash_attention_module() is None:
-                import_utils.is_flash_attn_2_available = lambda: False
-                import_module("transformers.utils").is_flash_attn_2_available = import_utils.is_flash_attn_2_available
+                # 对动态导入的 transformers 模块打补丁，赋值处只做定向的类型忽略
+                import_utils.is_flash_attn_2_available = lambda: False  # type: ignore[reportAttributeAccessIssue]
+                import_module("transformers.utils").is_flash_attn_2_available = (  # type: ignore[reportAttributeAccessIssue]
+                    import_utils.is_flash_attn_2_available
+                )
         if os.name != "nt" or version("transformers") != "4.51.3":
             _FLASH_IMPORT_READY = True
             return

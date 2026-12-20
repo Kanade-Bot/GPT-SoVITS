@@ -35,7 +35,9 @@ def prepare_onnx_input(
     max_len: int = 512,
     char2id: dict[str, int] | None = None,
     char_phoneme_masks: dict[str, list[int]] | None = None,
-) -> dict[str, np.array]:
+) -> dict[str, np.ndarray]:
+    truncated_texts: list[str] = texts
+    truncated_query_ids: list[int] = query_ids
     if window_size is not None:
         truncated_texts, truncated_query_ids = _truncate_texts(
             window_size=window_size, texts=texts, query_ids=query_ids
@@ -50,6 +52,7 @@ def prepare_onnx_input(
 
     if char2id is None:
         char2id = {char: idx for idx, char in enumerate(chars)}
+    full_phoneme_mask: list[int] = []
     if use_mask:
         if char_phoneme_masks is None:
             char_phoneme_masks = {
@@ -57,6 +60,7 @@ def prepare_onnx_input(
             }
     else:
         full_phoneme_mask = [1] * len(labels)
+    assert char2id is not None
 
     for idx in range(len(texts)):
         text = (truncated_texts if window_size else texts)[idx].lower()
@@ -121,12 +125,16 @@ def prepare_onnx_input(
             attention_mask = list(np.ones((len(processed_tokens),), dtype=int))
 
         query_char = text_for_query[query_id_for_query]
+        phoneme_mask: list[int]
         if use_mask:
+            assert char_phoneme_masks is not None
             phoneme_mask = char_phoneme_masks[query_char]
         else:
             phoneme_mask = full_phoneme_mask
         char_id = char2id[query_char]
-        position_id = text2token_for_query[query_id_for_query] + 1  # [CLS] token locate at first place
+        token_pos = text2token_for_query[query_id_for_query]
+        assert token_pos is not None  # 需要消歧的字一定映射到了某个 token
+        position_id = token_pos + 1  # [CLS] token locate at first place
 
         input_ids.append(input_id)
         token_type_ids.append(token_type_id)
@@ -166,7 +174,7 @@ def _truncate_texts(window_size: int, texts: list[str], query_ids: list[int]) ->
 
 
 def _truncate(
-    max_len: int, text: str, query_id: int, tokens: list[str], text2token: list[int], token2text: list[tuple[int]]
+    max_len: int, text: str, query_id: int, tokens: list[str], text2token: list[int], token2text: list[tuple[int, int]]
 ):
     truncate_len = max_len - 2
     if len(tokens) <= truncate_len:

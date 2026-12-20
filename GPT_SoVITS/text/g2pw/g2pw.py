@@ -4,10 +4,11 @@ import hashlib
 import os
 import pickle
 
+from pypinyin import Style
 from pypinyin.constants import RE_HANS
 from pypinyin.contrib.tone_convert import to_tone
 from pypinyin.converter import UltimateConverter
-from pypinyin.core import Pinyin, Style
+from pypinyin.core import Pinyin
 from pypinyin.seg.simpleseg import simple_seg
 
 from .onnx_api import G2PWOnnxConverter
@@ -65,7 +66,7 @@ class Converter(UltimateConverter):
 
         self._g2pw = g2pw_instance
 
-    def convert(self, words, style, heteronym, errors, strict, **kwargs):
+    def convert(self, words, style, heteronym, errors, strict, **kwargs):  # type: ignore[reportIncompatibleMethodOverride]
         pys = []
         if RE_HANS.match(words):
             pys = self._to_pinyin(words, style=style, heteronym=heteronym, errors=errors, strict=strict)

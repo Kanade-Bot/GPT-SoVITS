@@ -309,9 +309,12 @@ def stream_v5_windows(vq_model, vocoder, denorm_spec, device, token_updates, pho
             current = audio[offset : offset + (end - cursor) * 480]
             if current.numel() != (end - cursor) * 480:
                 raise RuntimeError("Vocoder returned an incomplete acoustic window")
-            prefix_audio = (
-                current[:0] if pending is None else (pending * (1 - alpha) + audio[offset - fade : offset] * alpha)
-            )
+            if pending is None:
+                prefix_audio = current[:0]
+            else:
+                # pending 只在 fade > 0 时才会被设置，此时 alpha 也已生成
+                assert alpha is not None
+                prefix_audio = pending * (1 - alpha) + audio[offset - fade : offset] * alpha
             if fade and (not finished or end != total):
                 # Keep at most one overlap; the next window supplies its right context.
                 emitted = torch.cat((prefix_audio, current[:-fade]))

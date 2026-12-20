@@ -32,6 +32,8 @@
 """Core vector quantization implementation."""
 
 import typing as tp
+from collections.abc import MutableSequence
+from typing import cast
 
 import torch
 import torch.distributed as dist
@@ -88,6 +90,7 @@ def kmeans(
         samples = samples[indices]
 
     means = sample_vectors(samples, num_clusters)
+    bins = torch.zeros(num_clusters, dtype=torch.long, device=device)
 
     print("kmeans start ... ")
     for _ in tqdm(range(num_iters)):
@@ -132,6 +135,12 @@ class EuclideanCodebook(nn.Module):
             randomly selected vector from the current batch.
     """
 
+    # registered buffers (register_buffer does not declare them for the type checker)
+    inited: torch.Tensor
+    cluster_size: torch.Tensor
+    embed: torch.Tensor
+    embed_avg: torch.Tensor
+
     def __init__(
         self,
         dim: int,
@@ -158,7 +167,7 @@ class EuclideanCodebook(nn.Module):
         self.register_buffer("embed", embed)
         self.register_buffer("embed_avg", embed.clone())
 
-    @torch.jit.ignore
+    @torch.jit.ignore()
     def init_embed_(self, data):
         if self.inited:
             return
@@ -199,9 +208,9 @@ class EuclideanCodebook(nn.Module):
             batch_samples = SyncFunction.apply(batch_samples)
 
         if dist.get_rank() == 0:
-            new_embeds = sample_vectors(batch_samples, expired_codes.sum())
+            new_embeds = sample_vectors(batch_samples, int(expired_codes.sum()))
         else:
-            new_embeds = torch.zeros(expired_codes.sum(), self.embed.size(1), device=self.embed.device)
+            new_embeds = torch.zeros(int(expired_codes.sum()), self.embed.size(1), device=self.embed.device)
         dist.broadcast(new_embeds, src=0)
         self.embed.data[expired_codes] = new_embeds
         broadcast_tensors(self.buffers())
@@ -367,10 +376,16 @@ class ResidualVectorQuantization(nn.Module):
 
     def __init__(self, *, num_quantizers, **kwargs):
         super().__init__()
-        self.layers = nn.ModuleList([VectorQuantization(**kwargs) for _ in range(num_quantizers)])
+        # ModuleList 在类型存根里不是泛型，这里按元素的实际类型标注
+        self.layers = cast(
+            "MutableSequence[VectorQuantization]",
+            nn.ModuleList([VectorQuantization(**kwargs) for _ in range(num_quantizers)]),
+        )
 
-    def forward(self, x, n_q: int | None = None, layers: list | None = None):
-        quantized_out = 0.0
+    def forward(
+        self, x, n_q: int | None = None, layers: list | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, list[torch.Tensor]]:
+        quantized_out: torch.Tensor | float = 0.0
         residual = x
 
         all_losses = []
@@ -389,6 +404,7 @@ class ResidualVectorQuantization(nn.Module):
             if layers and i in layers:
                 out_quantized.append(quantized)
 
+        assert isinstance(quantized_out, torch.Tensor)  # the loop always runs at least once
         out_losses, out_indices = map(torch.stack, (all_losses, all_indices))
         return quantized_out, out_indices, out_losses, out_quantized
 

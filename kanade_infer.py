@@ -158,7 +158,7 @@ def main():
                 sr, audio = None, None
                 for sr, audio in tts.run(inputs):  # 非流式模式 yield 一次完整结果
                     pass
-                assert audio is not None, f"tts.run 未返回音频: {tag}/{t['key']}"
+                assert audio is not None and sr is not None, f"tts.run 未返回音频: {tag}/{t['key']}"
                 audio32 = audio.astype(np.float32) / 32768.0  # TTS 返回 int16 量级(±32768)，归一化到 ±1.0
                 sf.write(out_wav, audio32, sr, subtype="PCM_16")
                 dur = len(audio32) / sr

@@ -3,6 +3,7 @@
 import argparse
 import os
 from io import BytesIO
+from typing import Any, cast
 
 import torch
 
@@ -243,7 +244,7 @@ class T2SBlock:
 
         self.false = torch.tensor(False, dtype=torch.bool)
 
-    @torch.jit.ignore
+    @torch.jit.ignore()
     def to_mask(self, x: torch.Tensor, padding_mask: torch.Tensor | None):
         if padding_mask is None:
             return x
@@ -507,7 +508,7 @@ class T2SModel(nn.Module):
         )
 
         idx = 0
-        top_k = int(top_k)
+        top_k = int(top_k)  # type: ignore[reportAssignmentType]
 
         xy_dec, k_cache, v_cache = self.t2s_transformer.process_prompt(xy_pos, xy_attn_mask, None)
 
@@ -563,7 +564,7 @@ cnhubert.cnhubert_base_path = cnhubert_base_path
 def build_phone_level_feature(res: Tensor, word2ph: IntTensor):
     phone_level_feature = []
     for i in range(word2ph.shape[0]):
-        repeat_feature = res[i].repeat(word2ph[i].item(), 1)
+        repeat_feature = res[i].repeat(int(word2ph[i].item()), 1)
         phone_level_feature.append(repeat_feature)
     phone_level_feature = torch.cat(phone_level_feature, dim=0)
     # [sum(word2ph), 1024]
@@ -640,7 +641,7 @@ def export_bert(output_path):
     torch._dynamo.mark_dynamic(ref_bert_inputs["token_type_ids"], 1)
     torch._dynamo.mark_dynamic(ref_bert_inputs["word2ph"], 0)
 
-    my_bert_model = torch.jit.trace(my_bert_model, example_kwarg_inputs=ref_bert_inputs)
+    my_bert_model = cast("Any", torch.jit.trace(my_bert_model, example_kwarg_inputs=ref_bert_inputs))
     output_path = os.path.join(output_path, "bert_model.pt")
     my_bert_model.save(output_path)
     print("#### exported bert ####")
@@ -664,7 +665,7 @@ def export(
     ref_audio = torch.tensor([load_audio(ref_audio_path, 16000)]).float()
     ssl = SSLModel()
     if export_bert_and_ssl:
-        s = ExportSSLModel(torch.jit.trace(ssl, example_inputs=(ref_audio)))
+        s = ExportSSLModel(cast("Any", torch.jit.trace(ssl, example_inputs=(ref_audio))))
         ssl_path = os.path.join(output_path, "ssl_model.pt")
         torch.jit.script(s).save(ssl_path)
         print("#### exported ssl ####")
@@ -703,7 +704,7 @@ def export(
     print("#### script t2s_m ####")
 
     print("vits.hps.data.sampling_rate:", vits.hps.data.sampling_rate)
-    gpt_sovits = GPT_SoVITS(t2s, vits).to(device)
+    gpt_sovits = GPT_SoVITS(cast("Any", t2s), vits).to(device)
     gpt_sovits.eval()
 
     ref_audio_sr = s.resample(ref_audio, 16000, 32000).to(device)
@@ -718,16 +719,19 @@ def export(
     top_k = torch.LongTensor([5]).to(device)
 
     with torch.no_grad():
-        gpt_sovits_export = torch.jit.trace(
-            gpt_sovits,
-            example_inputs=(
-                ssl_content,
-                ref_audio_sr,
-                ref_seq,
-                text_seq,
-                ref_bert,
-                text_bert,
-                top_k,
+        gpt_sovits_export = cast(
+            "Any",
+            torch.jit.trace(
+                gpt_sovits,
+                example_inputs=(
+                    ssl_content,
+                    ref_audio_sr,
+                    ref_seq,
+                    text_seq,
+                    ref_bert,
+                    text_bert,
+                    top_k,
+                ),
             ),
         )
 
@@ -759,7 +763,7 @@ def export_prov2(
     ref_audio = torch.tensor([load_audio(ref_audio_path, 16000)]).float()
     ssl = SSLModel()
     if export_bert_and_ssl:
-        s = ExportSSLModel(torch.jit.trace(ssl, example_inputs=(ref_audio)))
+        s = ExportSSLModel(cast("Any", torch.jit.trace(ssl, example_inputs=(ref_audio))))
         ssl_path = os.path.join(output_path, "ssl_model.pt")
         torch.jit.script(s).save(ssl_path)
         print("#### exported ssl ####")
@@ -792,6 +796,7 @@ def export_prov2(
         ssl_content = ssl_content.half()
     ssl_content = ssl_content.to(device)
 
+    assert sv_cn_model is not None
     sv_model = ExportERes2NetV2(sv_cn_model)
 
     # vits_path = "SoVITS_weights_v2/xw_e8_s216.pth"
@@ -812,7 +817,7 @@ def export_prov2(
     print("#### script t2s_m ####")
 
     print("vits.hps.data.sampling_rate:", vits.hps.data.sampling_rate)
-    gpt_sovits = GPT_SoVITS_V2Pro(t2s, vits, sv_model).to(device)
+    gpt_sovits = GPT_SoVITS_V2Pro(cast("Any", t2s), vits, sv_model).to(device)
     gpt_sovits.eval()
 
     ref_audio_sr = s.resample(ref_audio, 16000, 32000)
@@ -833,16 +838,19 @@ def export_prov2(
     gpt_sovits.sv_model(ref_audio_sr)
 
     with torch.no_grad():
-        gpt_sovits_export = torch.jit.trace(
-            gpt_sovits,
-            example_inputs=(
-                ssl_content,
-                ref_audio_sr,
-                ref_seq,
-                text_seq,
-                ref_bert,
-                text_bert,
-                top_k,
+        gpt_sovits_export = cast(
+            "Any",
+            torch.jit.trace(
+                gpt_sovits,
+                example_inputs=(
+                    ssl_content,
+                    ref_audio_sr,
+                    ref_seq,
+                    text_seq,
+                    ref_bert,
+                    text_bert,
+                    top_k,
+                ),
             ),
         )
 

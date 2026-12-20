@@ -1,5 +1,7 @@
 import logging
+import logging.config
 import os
+from typing import Any, cast
 
 import torch
 
@@ -17,6 +19,7 @@ import soundfile
 import torch._dynamo.config
 import torchaudio
 import uvicorn
+import uvicorn.config
 from export_torch_script import (
     T2SModel,
     get_raw_t2s_model,
@@ -130,6 +133,7 @@ class ExportDitEmbed(torch.nn.Module):
         text = text0.transpose(2, 1)
         mask = commons.sequence_mask(x_lens, max_length=x.size(1)).to(x.device)
 
+        assert self.d_embed is not None
         t = self.time_embed(time) + self.d_embed(dt_base_bootstrap)
         text_embed = self.text_embed(text, x.shape[1])
         rope_t = torch.arange(x.shape[1], device=device)
@@ -157,6 +161,7 @@ class ExportDiT(torch.nn.Module):
         dt_base_bootstrap: torch.Tensor,
         text0: torch.Tensor,  #####condition feature
     ):
+        assert self.embed is not None and self.blocks is not None
         x, t, mask, rope = self.embed(x0, cond0, x_lens, time, dt_base_bootstrap, text0)
         output = self.blocks(x, t, mask, rope)
         return output
@@ -689,10 +694,13 @@ def export_cfm(
         mu.dtype,
     )
 
-    estimator: ExportDiT = torch.jit.trace(
-        cfm.estimator,
-        optimize=True,
-        example_inputs=(x, prompt_x, x_lens, t_tensor, d_tensor, mu),
+    estimator = cast(
+        "Any",
+        torch.jit.trace(
+            cfm.estimator,
+            optimize=True,
+            example_inputs=(x, prompt_x, x_lens, t_tensor, d_tensor, mu),
+        ),
     )
     estimator.save("onnx/ad/estimator.pt")
     # torch.onnx.export(
@@ -740,7 +748,7 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
     # ref_wav_path = "onnx/ad/ref.wav"
     sample_steps = 8
     dtype = torch.float16 if is_half == True else torch.float32
-    refer = get_spepc(hps, ref_wav_path).to(device).to(dtype)
+    refer, _refer_audio = get_spepc(hps, ref_wav_path, dtype, device)
     zero_wav = np.zeros(
         int(hps.data.sampling_rate * 0.3),
         dtype=np.float16 if is_half == True else np.float32,
@@ -832,10 +840,10 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
     vq_model = trace_vq_model
 
     if version == "v3":
-        gpt_sovits_half = ExportGPTSovitsHalf(sovits.hps, script_t2s, trace_vq_model)
+        gpt_sovits_half = ExportGPTSovitsHalf(sovits.hps, cast("Any", script_t2s), cast("Any", trace_vq_model))
         torch.jit.script(gpt_sovits_half).save("onnx/ad/gpt_sovits_v3_half.pt")
     else:
-        gpt_sovits_half = ExportGPTSovitsV4Half(sovits.hps, script_t2s, trace_vq_model)
+        gpt_sovits_half = ExportGPTSovitsV4Half(sovits.hps, cast("Any", script_t2s), cast("Any", trace_vq_model))
         torch.jit.script(gpt_sovits_half).save("onnx/ad/gpt_sovits_v4_half.pt")
 
     ref_audio, sr = torchaudio.load(ref_wav_path)
@@ -844,7 +852,7 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
         ref_audio = ref_audio.mean(0).unsqueeze(0)
     tgt_sr = 24000 if version == "v3" else 32000
     if sr != tgt_sr:
-        ref_audio = resample(ref_audio, sr, tgt_sr)
+        ref_audio = resample(ref_audio, sr, tgt_sr, device)
     # mel2 = mel_fn(ref_audio)
     mel2 = mel_fn(ref_audio) if version == "v3" else mel_fn_v4(ref_audio)
     mel2 = norm_spec(mel2)
@@ -883,11 +891,11 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
         if idx == 0:
             fea = torch.cat([fea_ref, fea_todo_chunk], 2).transpose(2, 1)
             export_cfm_ = export_cfm(
-                export_cfm_,
+                export_cfm_,  # type: ignore[reportArgumentType]
                 fea,
-                torch.LongTensor([fea.size(1)]).to(fea.device),
+                torch.LongTensor([fea.size(1)]).to(fea.device),  # type: ignore[reportArgumentType]
                 mel2,
-                sample_steps,
+                sample_steps,  # type: ignore[reportArgumentType]
             )
             # torch.onnx.export(
             #     export_cfm_,
@@ -920,11 +928,11 @@ def export_1(ref_wav_path, ref_wav_text, version="v3"):
         cmf_res_rand = torch.randn(1, 100, 934).to(device).to(dtype)
         torch._dynamo.mark_dynamic(cmf_res_rand, 2)
         if version == "v3":
-            bigvgan_model_ = torch.jit.trace(bigvgan_model, optimize=True, example_inputs=(cmf_res_rand,))
+            bigvgan_model_ = cast("Any", torch.jit.trace(bigvgan_model, optimize=True, example_inputs=(cmf_res_rand,)))
             bigvgan_model_.save("onnx/ad/bigvgan_model.pt")
             wav_gen = bigvgan_model(cmf_res)
         else:
-            hifigan_model_ = torch.jit.trace(hifigan_model, optimize=True, example_inputs=(cmf_res_rand,))
+            hifigan_model_ = cast("Any", torch.jit.trace(hifigan_model, optimize=True, example_inputs=(cmf_res_rand,)))
             hifigan_model_.save("onnx/ad/hifigan_model.pt")
             wav_gen = hifigan_model(cmf_res)
 
@@ -1020,7 +1028,7 @@ def export_2(version="v3"):
 
     # cfm = ExportCFM(sovits.cfm)
     # cfm.cfm.estimator = dit
-    sovits.cfm = None
+    sovits.cfm = None  # type: ignore[reportAttributeAccessIssue]
 
     cfm = torch.jit.load("onnx/ad/cfm.pt", map_location=device)
     # cfm = torch.jit.optimize_for_inference(cfm)
@@ -1058,7 +1066,7 @@ def export_2(version="v3"):
     # gpt_sovits_v3_half = gpt_sovits_v3_half.cuda()
     # gpt_sovits_v3_half.eval()
     if version == "v3":
-        gpt_sovits_v3_half = ExportGPTSovitsHalf(sovits.hps, t2s_m, vq_model)
+        gpt_sovits_v3_half = ExportGPTSovitsHalf(sovits.hps, cast("Any", t2s_m), cast("Any", vq_model))
         logger.info("gpt_sovits_v3_half ok")
         # init_bigvgan()
         # global bigvgan_model
@@ -1075,8 +1083,9 @@ def export_2(version="v3"):
         gpt_sovits_v3 = gpt_sovits_v3.half().to(device)
         gpt_sovits_v3.eval()
         print("save gpt_sovits_v3 ok")
+        gpt_sovits_v3v4 = gpt_sovits_v3
     else:
-        gpt_sovits_v4_half = ExportGPTSovitsV4Half(sovits.hps, t2s_m, vq_model)
+        gpt_sovits_v4_half = ExportGPTSovitsV4Half(sovits.hps, cast("Any", t2s_m), cast("Any", vq_model))
         logger.info("gpt_sovits_v4 ok")
 
         hifigan_model = torch.jit.load("onnx/ad/hifigan_model.pt")
@@ -1088,8 +1097,8 @@ def export_2(version="v3"):
         gpt_sovits_v4 = torch.jit.script(gpt_sovits_v4)
         gpt_sovits_v4.save("onnx/ad/gpt_sovits_v4.pt")
         print("save gpt_sovits_v4 ok")
+        gpt_sovits_v3v4 = gpt_sovits_v4
 
-    gpt_sovits_v3v4 = gpt_sovits_v3 if version == "v3" else gpt_sovits_v4
     sr = 24000 if version == "v3" else 48000
 
     time.sleep(5)

@@ -69,7 +69,8 @@ class Dataset(torch.utils.data.Dataset):
         self.hr_sampling_rate = hr_sampling_rate
         self.lr_sampling_rate = lr_sampling_rate
         self.split = split
-        self.cached_wav = None
+        self.cached_wav: torch.Tensor | None = None
+        self.cached_sampling_rate = 0
         self.n_cache_reuse = n_cache_reuse
         self._cache_ref_count = 0
         self.device = device
@@ -79,9 +80,12 @@ class Dataset(torch.utils.data.Dataset):
         if self._cache_ref_count == 0:
             audio, orig_sampling_rate = torchaudio.load(os.path.join(self.wavs_dir, filename + ".wav"))
             self.cached_wav = audio
+            self.cached_sampling_rate = orig_sampling_rate
             self._cache_ref_count = self.n_cache_reuse
         else:
             audio = self.cached_wav
+            assert audio is not None
+            orig_sampling_rate = self.cached_sampling_rate
             self._cache_ref_count -= 1
 
         if orig_sampling_rate == self.hr_sampling_rate:

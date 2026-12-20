@@ -9,11 +9,12 @@ hps = utils.get_hparams(stage=2)
 os.environ["CUDA_VISIBLE_DEVICES"] = hps.train.gpu_numbers.replace("-", ",")
 import contextlib
 import logging
+from typing import Any
 
 import torch
 import torch.distributed as dist
-import torch.multiprocessing as mp
 from torch.cuda.amp import GradScaler, autocast
+from torch.multiprocessing.spawn import spawn as mp_spawn
 from torch.nn import functional as F
 from torch.nn.parallel import DistributedDataParallel as DDP
 from torch.utils.data import DataLoader
@@ -63,7 +64,7 @@ def main():
     os.environ["MASTER_ADDR"] = "localhost"
     os.environ["MASTER_PORT"] = str(randint(20000, 55555))
 
-    mp.spawn(
+    mp_spawn(
         run,
         nprocs=n_gpus,
         args=(
@@ -91,6 +92,9 @@ def run(rank, n_gpus, hps):
 
 def _run(rank, n_gpus, hps, use_ddp):
     global global_step
+    logger: logging.Logger | None = None
+    writer: SummaryWriter | None = None
+    writer_eval: SummaryWriter | None = None
     if rank == 0:
         logger = utils.get_logger(hps.data.exp_dir)
         logger.info(hps)
@@ -225,6 +229,7 @@ def _run(rank, n_gpus, hps, use_ddp):
             optim_d,
         )  # D多半加载没事
         if rank == 0:
+            assert logger is not None
             logger.info("loaded D")
         # _, _, _, epoch_str = utils.load_checkpoint(utils.latest_checkpoint_path(hps.model_dir, "G_*.pth"), net_g, optim_g,load_opt=0)
         _, _, _, epoch_str = utils.load_checkpoint(
@@ -246,8 +251,9 @@ def _run(rank, n_gpus, hps, use_ddp):
             and os.path.exists(hps.train.pretrained_s2G)
         ):
             if rank == 0:
+                assert logger is not None
                 logger.info(f"loaded pretrained {hps.train.pretrained_s2G}")
-            model_g = net_g.module if hasattr(net_g, "module") else net_g
+            model_g = net_g.module if isinstance(net_g, DDP) else net_g
             print(
                 f"loaded pretrained {hps.train.pretrained_s2G}",
                 model_g.load_state_dict(
@@ -261,8 +267,9 @@ def _run(rank, n_gpus, hps, use_ddp):
             and os.path.exists(hps.train.pretrained_s2D)
         ):
             if rank == 0:
+                assert logger is not None
                 logger.info(f"loaded pretrained {hps.train.pretrained_s2D}")
-            model_d = net_d.module if hasattr(net_d, "module") else net_d
+            model_d = net_d.module if isinstance(net_d, DDP) else net_d
             print(
                 f"loaded pretrained {hps.train.pretrained_s2D}",
                 model_d.load_state_dict(
@@ -293,6 +300,7 @@ def _run(rank, n_gpus, hps, use_ddp):
     print(f"start training from epoch {epoch_str}")
     for epoch in range(epoch_str, hps.train.epochs + 1):
         if rank == 0:
+            assert logger is not None and writer is not None and writer_eval is not None
             train_and_evaluate(
                 rank,
                 epoch,
@@ -329,8 +337,7 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
     optim_g, optim_d = optims
     # scheduler_g, scheduler_d = schedulers
     train_loader, _eval_loader = loaders
-    if writers is not None:
-        writer, _writer_eval = writers
+    writer, _writer_eval = writers if writers is not None else (None, None)
 
     train_loader.batch_sampler.set_epoch(epoch)
     global global_step
@@ -338,6 +345,7 @@ def train_and_evaluate(rank, epoch, hps, nets, optims, schedulers, scaler, loade
     net_g.train()
     net_d.train()
     for batch_idx, data in enumerate(tqdm(train_loader)):
+        sv_emb: Any = None
         if hps.model.version in {"v2Pro", "v2ProPlus"}:
             ssl, _ssl_lengths, spec, spec_lengths, y, y_lengths, text, text_lengths, sv_emb = data
         else:

@@ -37,6 +37,7 @@ for line in (ROOT / "local/dataset/kanade_val/kanade_val.list").read_text(encodi
     if 3.0 <= float(r.stdout) <= 7.0:
         ref_wav, ref_text = wav, txt
         break
+    assert ref_wav is not None and ref_text is not None, "kanade_val.list 里没有 3~7 秒的验证音频"
 print(f"参考音频: {Path(ref_wav).name}  文本: {ref_text}")
 
 # 3) 加载模型
@@ -77,6 +78,7 @@ for lang, text in cases:
         dt = time.time() - t1
         import numpy as np
 
+        assert sr is not None  # tts.run 至少会 yield 一次 (采样率, 音频)
         audio = np.concatenate(chunks)
         dur = len(audio) / sr
         out = f"/tmp/smoke_{lang}_r{round_no}.wav"

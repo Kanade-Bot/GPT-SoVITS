@@ -188,17 +188,11 @@ def get_jyutping(text):
                     jyutping_array.append(punct)
         else:
             # match multple jyutping eg: liu4 ge3, or single jyutping eg: liu4
-            if not re.search(r"^([a-z]+[1-6]+[ ]?)+$", syllable):
+            if syllable is None or not re.search(r"^([a-z]+[1-6]+[ ]?)+$", syllable):
                 raise ValueError(f"Failed to convert {word} to jyutping: {syllable}")
             jyutping_array.append(syllable)
 
     return jyutping_array
-
-
-def get_bert_feature(text, word2ph):
-    from text import chinese_bert
-
-    return chinese_bert.get_bert_feature(text, word2ph)
 
 
 def g2p(text):

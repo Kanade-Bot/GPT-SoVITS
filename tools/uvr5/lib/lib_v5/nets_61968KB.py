@@ -114,6 +114,7 @@ class CascadedASPPNet(nn.Module):
 
     def predict(self, x_mag, aggressiveness=None):
         h = self.forward(x_mag, aggressiveness)
+        assert isinstance(h, torch.Tensor)  # forward returns (h, aux) only while training
 
         if self.offset > 0:
             h = h[:, :, :, self.offset : -self.offset]

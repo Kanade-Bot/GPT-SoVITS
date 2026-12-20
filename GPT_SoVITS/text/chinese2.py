@@ -2,6 +2,7 @@ import functools
 import operator
 import os
 import re
+from typing import Literal
 
 import cn2an
 from pypinyin import Style, lazy_pinyin
@@ -26,11 +27,11 @@ import jieba_fast.posseg as psg
 
 # is_g2pw_str = os.environ.get("is_g2pw", "True")##默认开启
 # is_g2pw = False#True if is_g2pw_str.lower() == 'true' else False
-is_g2pw = True  # True if is_g2pw_str.lower() == 'true' else False
+is_g2pw: Literal[True] = True  # True if is_g2pw_str.lower() == 'true' else False
+from text.g2pw import G2PWPinyin, correct_pronunciation
+
 if is_g2pw:
     # print("当前使用g2pw进行拼音推理")
-    from text.g2pw import G2PWPinyin, correct_pronunciation
-
     parent_directory = os.path.dirname(current_file_path)
     g2pw = G2PWPinyin(
         model_dir="GPT_SoVITS/text/G2PWModel",
@@ -140,7 +141,7 @@ not_erhua = {
 }
 
 
-def _merge_erhua(initials: list[str], finals: list[str], word: str, pos: str) -> list[list[str]]:
+def _merge_erhua(initials: list[str], finals: list[str], word: str, pos: str) -> tuple[list[str], list[str]]:
     """
     Do erhub.
     """
@@ -190,7 +191,8 @@ def _g2p(segments):
 
     for seg in processed_segments:
         pinyins = []
-        seg_cut = psg.lcut(seg)
+        # jieba_fast 的 pair 只是仿元组对象，转成真正的元组再交给 tone_sandhi
+        seg_cut = [(word, pos) for word, pos in psg.lcut(seg)]
         seg_cut = tone_modifier.pre_merge_for_modify(seg_cut)
         initials = []
         finals = []

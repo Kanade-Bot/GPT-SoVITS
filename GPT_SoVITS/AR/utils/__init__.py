@@ -33,4 +33,3 @@ def check_txt_file(file_path):
         return text
     except Exception:
         return False
-    return False

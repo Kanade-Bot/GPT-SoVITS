@@ -35,7 +35,7 @@ class ConvNeXtBlock(nn.Module):
     def __init__(
         self,
         dim: int,
-        layer_scale_init_value=None,
+        layer_scale_init_value: float | None = None,
         adanorm_num_embeddings=None,
     ):
         super().__init__()
@@ -48,7 +48,7 @@ class ConvNeXtBlock(nn.Module):
         self.pwconv2 = nn.Linear(dim * 3, dim)
         self.gamma = (
             nn.Parameter(layer_scale_init_value * torch.ones(dim), requires_grad=True)
-            if layer_scale_init_value > 0
+            if layer_scale_init_value is not None and layer_scale_init_value > 0
             else None
         )
 
@@ -116,7 +116,8 @@ class APNet_BWE_Model(torch.nn.Module):
     def _init_weights(self, m):
         if isinstance(m, (nn.Conv1d, nn.Linear)):
             nn.init.trunc_normal_(m.weight, std=0.02)
-            nn.init.constant_(m.bias, 0)
+            if m.bias is not None:
+                nn.init.constant_(m.bias, 0)
 
     def forward(self, mag_nb, pha_nb):
         x_mag = self.conv_pre_mag(mag_nb)
@@ -214,7 +215,7 @@ class MultiPeriodDiscriminator(torch.nn.Module):
 class MultiResolutionAmplitudeDiscriminator(nn.Module):
     def __init__(
         self,
-        resolutions: tuple[tuple[int, int, int]] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
+        resolutions: tuple[tuple[int, int, int], ...] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
         num_embeddings: int | None = None,
     ):
         super().__init__()
@@ -223,7 +224,7 @@ class MultiResolutionAmplitudeDiscriminator(nn.Module):
         )
 
     def forward(
-        self, y: torch.Tensor, y_hat: torch.Tensor, bandwidth_id: torch.Tensor = None
+        self, y: torch.Tensor, y_hat: torch.Tensor, bandwidth_id: torch.Tensor | None = None
     ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[list[torch.Tensor]], list[list[torch.Tensor]]]:
         y_d_rs = []
         y_d_gs = []
@@ -267,7 +268,7 @@ class DiscriminatorAR(nn.Module):
         self.conv_post = weight_norm(nn.Conv2d(channels, 1, (3, 3), padding=(1, 1)))
 
     def forward(
-        self, x: torch.Tensor, cond_embedding_id: torch.Tensor = None
+        self, x: torch.Tensor, cond_embedding_id: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, list[torch.Tensor]]:
         fmap = []
         x = x.squeeze(1)
@@ -308,7 +309,7 @@ class DiscriminatorAR(nn.Module):
 class MultiResolutionPhaseDiscriminator(nn.Module):
     def __init__(
         self,
-        resolutions: tuple[tuple[int, int, int]] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
+        resolutions: tuple[tuple[int, int, int], ...] = ((512, 128, 512), (1024, 256, 1024), (2048, 512, 2048)),
         num_embeddings: int | None = None,
     ):
         super().__init__()
@@ -317,7 +318,7 @@ class MultiResolutionPhaseDiscriminator(nn.Module):
         )
 
     def forward(
-        self, y: torch.Tensor, y_hat: torch.Tensor, bandwidth_id: torch.Tensor = None
+        self, y: torch.Tensor, y_hat: torch.Tensor, bandwidth_id: torch.Tensor | None = None
     ) -> tuple[list[torch.Tensor], list[torch.Tensor], list[list[torch.Tensor]], list[list[torch.Tensor]]]:
         y_d_rs = []
         y_d_gs = []
@@ -361,7 +362,7 @@ class DiscriminatorPR(nn.Module):
         self.conv_post = weight_norm(nn.Conv2d(channels, 1, (3, 3), padding=(1, 1)))
 
     def forward(
-        self, x: torch.Tensor, cond_embedding_id: torch.Tensor = None
+        self, x: torch.Tensor, cond_embedding_id: torch.Tensor | None = None
     ) -> tuple[torch.Tensor, list[torch.Tensor]]:
         fmap = []
         x = x.squeeze(1)

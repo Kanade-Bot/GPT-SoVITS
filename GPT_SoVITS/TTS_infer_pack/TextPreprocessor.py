@@ -15,7 +15,7 @@ import torch
 from text import cleaned_text_to_sequence
 from text.cleaner import clean_text
 from text.LangSegmenter import LangSegmenter
-from transformers import AutoModelForMaskedLM, AutoTokenizer
+from transformers import PreTrainedTokenizerBase
 
 from tools.i18n.i18n import I18nAuto, scan_language_list
 from TTS_infer_pack.text_segmentation_method import get_method as get_seg_method
@@ -33,7 +33,7 @@ def get_first(text: str) -> str:
     return text
 
 
-def merge_short_text_in_array(texts: str, threshold: int) -> list:
+def merge_short_text_in_array(texts: list[str], threshold: int) -> list[str]:
     if (len(texts)) < 2:
         return texts
     result = []
@@ -52,7 +52,12 @@ def merge_short_text_in_array(texts: str, threshold: int) -> list:
 
 
 class TextPreprocessor:
-    def __init__(self, bert_model: AutoModelForMaskedLM, tokenizer: AutoTokenizer, device: torch.device):
+    def __init__(
+        self,
+        bert_model: torch.nn.Module,
+        tokenizer: PreTrainedTokenizerBase,
+        device: torch.device,
+    ):
         self.bert_model = bert_model
         self.tokenizer = tokenizer
         self.device = device
@@ -121,7 +126,9 @@ class TextPreprocessor:
     ) -> tuple[list, torch.Tensor, str]:
         return self.get_phones_and_bert(text, language, version)
 
-    def get_phones_and_bert(self, text: str, language: str, version: str, final: bool = False):
+    def get_phones_and_bert(
+        self, text: str, language: str, version: str, final: bool = False
+    ) -> tuple[list, torch.Tensor, str]:
         with self.bert_lock:
             text = re.sub(r" {2,}", " ", text)
             textlist = []
@@ -212,9 +219,10 @@ class TextPreprocessor:
         phones = cleaned_text_to_sequence(phones, version)
         return phones, word2ph, norm_text
 
-    def get_bert_inf(self, phones: list, word2ph: list, norm_text: str, language: str):
+    def get_bert_inf(self, phones: list, word2ph: list | None, norm_text: str, language: str):
         language = language.replace("all_", "")
         if language == "zh":
+            assert word2ph is not None  # 中文前端 clean_text 一定返回 word2ph
             feature = self.get_bert_feature(norm_text, word2ph).to(self.device)
         else:
             feature = torch.zeros(

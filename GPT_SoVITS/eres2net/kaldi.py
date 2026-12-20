@@ -82,7 +82,7 @@ def _feature_window_function(
     window_size: int,
     blackman_coeff: float,
     device: torch.device,
-    dtype: int,
+    dtype: torch.dtype,
 ) -> Tensor:
     r"""Returns a window function with the given type and size"""
     if window_type == HANNING:
@@ -163,6 +163,7 @@ def _get_window(
     """
     device, dtype = waveform.device, waveform.dtype
     epsilon = _get_epsilon(device, dtype)
+    signal_log_energy: Tensor | None = None
 
     # size (m, window_size)
     strided_input = _get_strided(waveform, window_size, window_shift, snip_edges)
@@ -205,6 +206,7 @@ def _get_window(
     if not raw_energy:
         signal_log_energy = _get_log_energy(strided_input, epsilon, energy_floor)  # size (m)
 
+    assert signal_log_energy is not None  # exactly one of the two branches above has run
     return strided_input, signal_log_energy
 
 
@@ -342,12 +344,10 @@ def get_mel_banks(
     vtln_warp_factor: float,
     device=None,
     dtype=None,
-) -> tuple[Tensor, Tensor]:
+) -> Tensor:
     """
     Returns:
-        (Tensor, Tensor): The tuple consists of ``bins`` (which is
-        melbank of size (``num_bins``, ``num_fft_bins``)) and ``center_freqs`` (which is
-        center frequencies of bins of size (``num_bins``)).
+        Tensor: ``bins``, the mel bank of size (``num_bins``, ``num_fft_bins``)
     """
     assert num_bins > 3, "Must have at least 3 mel bins"
     assert window_length_padded % 2 == 0

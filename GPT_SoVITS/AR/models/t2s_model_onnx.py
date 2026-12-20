@@ -31,7 +31,8 @@ def logits_to_probs(
     top_p=None,
     repetition_penalty: float = 1.0,
 ):
-    previous_tokens = previous_tokens.squeeze()
+    if previous_tokens is not None:
+        previous_tokens = previous_tokens.squeeze()
     if previous_tokens is not None and repetition_penalty != 1.0:
         previous_tokens = previous_tokens.long()
         score = torch.gather(logits, dim=0, index=previous_tokens)
@@ -322,6 +323,7 @@ class Text2SemanticDecoder(nn.Module):
         y, k, v, y_emb, stage, x_example = self.first_stage_decoder(x, prompts)
 
         stop = False
+        idx = 0
         for idx in range(1, 1500):
             enco = self.stage_decoder(y, k, v, y_emb, stage, x_example)
             y, k, v, y_emb, stage, logits, samples = enco
@@ -356,6 +358,7 @@ class Text2SemanticDecoder(nn.Module):
             "first_infer": 1,
             "stage": 0,
         }
+        idx = 0
         for idx in range(1500):
             if cache["first_infer"] == 1:
                 y_emb = self.ar_audio_embedding(y)

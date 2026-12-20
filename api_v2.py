@@ -143,6 +143,7 @@ import signal
 import subprocess
 import threading
 import wave
+from collections.abc import Iterator
 from io import BytesIO
 
 import anyio
@@ -180,7 +181,7 @@ args = parser.parse_args()
 config_path = args.tts_config
 # device = args.device
 port = args.port
-host = args.bind_addr
+host: str | None = args.bind_addr
 argv = sys.argv
 
 if config_path in [None, ""]:
@@ -194,11 +195,11 @@ APP = FastAPI()
 
 
 class TTS_Request(BaseModel):
-    text: str = None
-    text_lang: str = None
-    ref_audio_path: str = None
-    aux_ref_audio_paths: list = None
-    prompt_lang: str = None
+    text: str | None = None
+    text_lang: str | None = None
+    ref_audio_path: str | None = None
+    aux_ref_audio_paths: list | None = None
+    prompt_lang: str | None = None
     prompt_text: str = ""
     top_k: int = 15
     top_p: float = 1
@@ -237,7 +238,15 @@ class TTS_Request(BaseModel):
 
 
 _tts_pipeline_lock = asyncio.Lock()
-_STREAM_END = object()
+# TTS 生成器产出的一个片段：(采样率, int16 PCM)
+_TtsChunk = tuple[int, np.ndarray]
+
+
+class _StreamEnd:
+    """生成器已结束的哨兵（单例，按身份比较）"""
+
+
+_STREAM_END = _StreamEnd()
 
 
 async def _await_shielded(awaitable):
@@ -256,14 +265,14 @@ async def _run_in_threadpool_shielded(function, *args):
     return await _await_shielded(run_in_threadpool(function, *args))
 
 
-def _next_or_end(iterator):
+def _next_or_end(iterator: Iterator[_TtsChunk]) -> _TtsChunk | _StreamEnd:
     try:
         return next(iterator)
     except StopIteration:
         return _STREAM_END
 
 
-async def _next_tts_chunk(iterator, skip_empty=False):
+async def _next_tts_chunk(iterator: Iterator[_TtsChunk], skip_empty=False) -> _TtsChunk | _StreamEnd:
     while True:
         item = await _run_in_threadpool_shielded(_next_or_end, iterator)
         if item is _STREAM_END or not skip_empty or item[1].size > 0:
@@ -543,7 +552,7 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
         tts_generator = await _run_in_threadpool_shielded(tts_pipeline.run, req)
 
         if streaming_mode:
-            first_chunk = _STREAM_END
+            first_chunk: _TtsChunk | _StreamEnd = _STREAM_END
             if gpt_streaming:
                 first_chunk = await _next_tts_chunk(tts_generator, skip_empty=True)
                 if first_chunk is _STREAM_END:
@@ -561,9 +570,9 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
                 item = first_chunk
                 try:
                     while True:
-                        if item is _STREAM_END:
+                        if isinstance(item, _StreamEnd):
                             item = await _next_tts_chunk(tts_generator, skip_empty=gpt_streaming)
-                        if item is _STREAM_END:
+                        if isinstance(item, _StreamEnd):
                             break
 
                         sr, chunk = item
@@ -588,6 +597,7 @@ async def tts_handle(req: dict, raw_streaming_mode=None):
         item = await _next_tts_chunk(tts_generator)
         if item is _STREAM_END:
             raise RuntimeError("TTS produced no audio")
+        assert not isinstance(item, _StreamEnd)  # 身份比较对类型检查器不构成收窄，这里补一行
         sr, audio_data = item
         packed = await _run_in_threadpool_shielded(pack_audio, BytesIO(), audio_data, sr, media_type)
         return Response(packed.getvalue(), media_type=f"audio/{media_type}")
@@ -653,13 +663,14 @@ async def tts_get_endpoint(
     gpt_streaming_lookahead_seconds: float = 0.5,
     use_flash_attention: bool = True,
 ):
+    # 语言参数缺省时交给 check_params() 返回 400（直接 .lower() 会变成 500）
     req = {
         "text": text,
-        "text_lang": text_lang.lower(),
+        "text_lang": text_lang.lower() if text_lang is not None else None,
         "ref_audio_path": ref_audio_path,
         "aux_ref_audio_paths": aux_ref_audio_paths,
         "prompt_text": prompt_text,
-        "prompt_lang": prompt_lang.lower(),
+        "prompt_lang": prompt_lang.lower() if prompt_lang is not None else None,
         "top_k": top_k,
         "top_p": top_p,
         "temperature": temperature,
@@ -765,7 +776,8 @@ if __name__ == "__main__":
     try:
         if host == "None":  # 在调用时使用 -a None 参数，可以让api监听双栈
             host = None
-        uvicorn.run(app=APP, host=host, port=port, workers=1)
+        # uvicorn 运行时接受 host=None（监听全部地址），但它的类型标注只写了 str
+        uvicorn.run(app=APP, host=host, port=port, workers=1)  # type: ignore[reportArgumentType]
     except Exception:
         traceback.print_exc()
         os.kill(os.getpid(), signal.SIGTERM)

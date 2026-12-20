@@ -1,6 +1,7 @@
 import itertools
 from collections.abc import Callable
 from functools import partial
+from typing import Any, TypeVar, cast
 
 import torch
 import torch.nn.functional as F
@@ -17,6 +18,8 @@ from torch.utils.checkpoint import checkpoint
 
 from bs_roformer.attend import Attend
 
+_T = TypeVar("_T")
+
 # helper functions
 
 
@@ -24,8 +27,8 @@ def exists(val):
     return val is not None
 
 
-def default(v, d):
-    return v if exists(v) else d
+def default(v: _T | None, d: _T) -> _T:
+    return v if v is not None else d
 
 
 def pack_one(t, pattern):
@@ -102,7 +105,7 @@ class Attention(Module):
 
         q, k, v = rearrange(self.to_qkv(x), "b n (qkv h d) -> qkv b h n d", qkv=3, h=self.heads)
 
-        if exists(self.rotary_embed):
+        if self.rotary_embed is not None:
             q = self.rotary_embed.rotate_queries_or_keys(q)
             k = self.rotary_embed.rotate_queries_or_keys(k)
 
@@ -167,7 +170,8 @@ class Transformer(Module):
         linear_attn=False,
     ):
         super().__init__()
-        self.layers = ModuleList([])
+        # ModuleList 在类型存根里不是泛型，这里按元素的实际类型标注
+        self.layers = cast("list[Any]", ModuleList([]))
 
         for _ in range(depth):
             if linear_attn:
@@ -269,6 +273,10 @@ class MaskEstimator(Module):
 
 class MelBandRoformer(Module):
     # @beartype
+    # registered buffers (register_buffer does not declare them for the type checker)
+    freq_indices: torch.Tensor
+    num_bands_per_freq: torch.Tensor
+
     def __init__(
         self,
         dim,
@@ -312,7 +320,7 @@ class MelBandRoformer(Module):
         self.use_torch_checkpoint = use_torch_checkpoint
         self.skip_connection = skip_connection
 
-        self.layers = ModuleList([])
+        self.layers = cast("list[Any]", ModuleList([]))
 
         transformer_kwargs = {
             "dim": dim,
@@ -584,7 +592,7 @@ class MelBandRoformer(Module):
 
         # if a target is passed in, calculate loss for learning
 
-        if not exists(target):
+        if target is None:
             return recon_audio
 
         if self.num_stems > 1:
@@ -600,7 +608,7 @@ class MelBandRoformer(Module):
         multi_stft_resolution_loss = 0.0
 
         for window_size in self.multi_stft_resolutions_window_sizes:
-            res_stft_kwargs = dict(
+            res_stft_kwargs: dict[str, Any] = dict(
                 n_fft=max(window_size, self.multi_stft_n_fft),  # not sure what n_fft is across multi resolution stft
                 win_length=window_size,
                 return_complex=True,

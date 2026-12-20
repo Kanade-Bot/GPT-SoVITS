@@ -70,7 +70,7 @@ class ResidualVectorQuantizer(nn.Module):
         x: torch.Tensor,
         n_q: int | None = None,
         layers: list | None = None,
-    ) -> QuantizedResult:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, list[torch.Tensor]]:
         """Residual vector quantization on the given input tensor.
         Args:
             x (torch.Tensor): Input tensor.

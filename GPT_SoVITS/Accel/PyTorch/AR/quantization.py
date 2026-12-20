@@ -30,7 +30,7 @@ def fp8_linear_forward(cls: nn.Linear, input: Tensor):
 
             bias = cls.bias if cls.bias is not None else None
 
-            o = torch._scaled_mm(
+            o = torch._scaled_mm(  # type: ignore[reportPrivateImportUsage]
                 inn,
                 cls.weight.t(),
                 out_dtype=base_dtype,
@@ -52,8 +52,8 @@ def convert_fp8_linear(
         if isinstance(sub, nn.Linear):
             if getattr(sub, "_fp8", False):
                 continue
-            sub.forward = apply_fn
-            sub._fp8 = True
+            sub.forward = apply_fn  # type: ignore[reportAttributeAccessIssue]
+            sub._fp8 = True  # type: ignore[reportAttributeAccessIssue]
     return module
 
 
@@ -90,7 +90,7 @@ def per_tensor_quantize(tensor: torch.Tensor) -> tuple[Tensor, Tensor]:
 def fp8_gemm(A, A_scale, B, B_scale, bias, out_dtype):
     cuda_compute_capability = torch.cuda.get_device_capability()
     if cuda_compute_capability >= (9, 0):
-        output, _ = torch._scaled_mm(
+        output, _ = torch._scaled_mm(  # type: ignore[reportPrivateImportUsage]
             A,
             B.t(),
             out_dtype=out_dtype,

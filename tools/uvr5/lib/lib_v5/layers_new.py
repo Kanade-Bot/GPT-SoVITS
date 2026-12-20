@@ -6,7 +6,7 @@ from . import spec_utils
 
 
 class Conv2DBNActiv(nn.Module):
-    def __init__(self, nin, nout, ksize=3, stride=1, pad=1, dilation=1, activ=nn.ReLU):
+    def __init__(self, nin, nout, ksize=3, stride=1, pad=1, dilation=1, activ: type[nn.Module] = nn.ReLU):
         super(Conv2DBNActiv, self).__init__()
         self.conv = nn.Sequential(
             nn.Conv2d(

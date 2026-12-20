@@ -15,7 +15,7 @@ class GruutPhonemizer:
         self._phonemizer = sentences
         self.lang = language
         self.symbol_to_id = SYMBOL_TO_ID
-        self._special_cases_dict: dict[str] = {
+        self._special_cases_dict: dict[str, str] = {
             r"\.\.\.": "... ",
             ";": "; ",
             ":": ": ",

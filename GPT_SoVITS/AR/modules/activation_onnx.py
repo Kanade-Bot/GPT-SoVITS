@@ -1,5 +1,7 @@
 # modified from https://github.com/lifeiteng/vall-e/blob/main/valle/modules/activation.py
 
+from collections.abc import Callable
+
 import torch
 from torch import Tensor
 from torch.nn import Linear, Module
@@ -26,8 +28,8 @@ class MultiheadAttention(Module):
         kdim=None,
         vdim=None,
         batch_first=False,
-        linear1_cls=Linear,
-        linear2_cls=Linear,
+        linear1_cls: Callable[..., Linear] = Linear,
+        linear2_cls: Callable[..., Linear] = Linear,
         device=None,
         dtype=None,
     ) -> None:
@@ -159,7 +161,7 @@ class MultiheadAttention(Module):
         attn_mask: Tensor | None = None,
         average_attn_weights: bool = True,
         cache=None,
-    ) -> tuple[Tensor, Tensor | None]:
+    ) -> Tensor:
         query = key = value = query.transpose(1, 0)
         attn_output = multi_head_attention_forward_patched(
             query,

@@ -6,7 +6,9 @@
 
 import json
 import os
+from collections.abc import MutableSequence
 from pathlib import Path
+from typing import Any, cast
 
 import torch
 from huggingface_hub import PyTorchModelHubMixin, hf_hub_download
@@ -240,7 +242,8 @@ class BigVGAN(
             raise ValueError(f"Incorrect resblock class specified in hyperparameters. Got {h.resblock}")
 
         # Transposed conv-based upsamplers. does not apply anti-aliasing
-        self.ups = nn.ModuleList()
+        # ModuleList 在类型存根里不是泛型，这里按元素的实际类型标注
+        self.ups = cast("list[Any]", nn.ModuleList())
         for i, (u, k) in enumerate(zip(h.upsample_rates, h.upsample_kernel_sizes)):
             self.ups.append(
                 nn.ModuleList(
@@ -259,7 +262,8 @@ class BigVGAN(
             )
 
         # Residual blocks using anti-aliased multi-periodicity composition modules (AMP)
-        self.resblocks = nn.ModuleList()
+        self.resblocks = cast("MutableSequence[AMPBlock1 | AMPBlock2]", nn.ModuleList())
+        ch = h.upsample_initial_channel
         for i in range(len(self.ups)):
             ch = h.upsample_initial_channel // (2 ** (i + 1))
             for _j, (k, d) in enumerate(zip(h.resblock_kernel_sizes, h.resblock_dilation_sizes)):
@@ -299,12 +303,9 @@ class BigVGAN(
             for i_up in range(len(self.ups[i])):
                 x = self.ups[i][i_up](x)
             # AMP blocks
-            xs = None
-            for j in range(self.num_kernels):
-                if xs is None:
-                    xs = self.resblocks[i * self.num_kernels + j](x)
-                else:
-                    xs += self.resblocks[i * self.num_kernels + j](x)
+            xs = self.resblocks[i * self.num_kernels](x)
+            for j in range(1, self.num_kernels):
+                xs += self.resblocks[i * self.num_kernels + j](x)
             x = xs / self.num_kernels
 
         # Post-conv
@@ -347,11 +348,12 @@ class BigVGAN(
         cls,
         *,
         model_id: str,
-        revision: str,
-        cache_dir: str,
+        revision: str | None,
+        cache_dir: str | Path | None,
         force_download: bool,
-        proxies: dict | None,
-        resume_download: bool,
+        # both were dropped by huggingface_hub >= 2.0; still accepted so that older versions can pass them
+        proxies: dict | None = None,
+        resume_download: bool = False,
         local_files_only: bool,
         token: str | bool | None,
         map_location: str = "cpu",  # Additional argument
@@ -371,8 +373,6 @@ class BigVGAN(
                 revision=revision,
                 cache_dir=cache_dir,
                 force_download=force_download,
-                proxies=proxies,
-                resume_download=resume_download,
                 token=token,
                 local_files_only=local_files_only,
             )
@@ -393,8 +393,6 @@ class BigVGAN(
                 revision=revision,
                 cache_dir=cache_dir,
                 force_download=force_download,
-                proxies=proxies,
-                resume_download=resume_download,
                 token=token,
                 local_files_only=local_files_only,
             )

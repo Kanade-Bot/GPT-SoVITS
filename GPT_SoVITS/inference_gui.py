@@ -209,11 +209,12 @@ class GPTSoVITSGUI(QMainWindow):
         self.central_widget.setLayout(main_layout)
         self.setCentralWidget(self.central_widget)
 
-    def dragEnterEvent(self, event):
+    # PyQt5 自带存根里基类形参名是 a0（位置参数），这里按语义命名，参数名差异只是存根层面的。
+    def dragEnterEvent(self, event):  # type: ignore[reportIncompatibleMethodOverride]
         if event.mimeData().hasUrls():
             event.acceptProposedAction()
 
-    def dropEvent(self, event):
+    def dropEvent(self, event):  # type: ignore[reportIncompatibleMethodOverride]
         if event.mimeData().hasUrls():
             file_paths = [url.toLocalFile() for url in event.mimeData().urls()]
             if len(file_paths) == 1:
@@ -226,8 +227,8 @@ class GPTSoVITSGUI(QMainWindow):
             widget.setAcceptDrops(True)
             widget.installEventFilter(self)
 
-    def eventFilter(self, obj, event):
-        if event.type() in (QEvent.DragEnter, QEvent.Drop):
+    def eventFilter(self, obj, event):  # type: ignore[reportIncompatibleMethodOverride]
+        if event.type() in (QEvent.Type.DragEnter, QEvent.Type.Drop):
             mime_data = event.mimeData()
             if mime_data.hasUrls():
                 event.acceptProposedAction()
@@ -317,6 +318,9 @@ class GPTSoVITSGUI(QMainWindow):
             sf.write(output_wav_path, last_audio_data, last_sampling_rate)
 
             result = "Audio saved to " + output_wav_path
+        else:
+            output_wav_path = ""
+            result = "合成失败：没有生成任何音频"
 
         self.status_bar.showMessage("合成完成！输出路径：" + output_wav_path, 5000)
         self.output_text.append("处理结果：\n" + result)

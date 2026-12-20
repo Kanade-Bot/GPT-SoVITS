@@ -1,11 +1,27 @@
+import math
+from collections.abc import Callable
+from typing import Any
+
 import torch
-from torch.nn.functional import *
 from torch.nn.functional import (
+    # 下划线开头的是 torch.nn.functional 的私有辅助函数（上游 PyTorch 实现同样直接使用），
+    # `import *` 不会带出它们，必须显式导入；存根里没有声明，所以对导入行做定向忽略。
     _canonical_mask,
-    _in_projection_packed,
-    _mha_shape_check,
+    _in_projection,  # type: ignore[reportAttributeAccessIssue]
+    _in_projection_packed,  # type: ignore[reportAttributeAccessIssue]
+    _mha_shape_check,  # type: ignore[reportAttributeAccessIssue]
     _none_or_dtype,
+    dropout,
+    linear,
+    multi_head_attention_forward,
+    pad,
+    scaled_dot_product_attention,
+    softmax,
 )
+from torch.overrides import handle_torch_function, has_torch_function
+
+# 交给 __torch_function__ 分发的原函数；cache 是本仓库扩展出的参数，这里按任意可调用对象看待
+_torch_multi_head_attention_forward: Callable[..., Any] = multi_head_attention_forward
 
 # Tensor = torch.Tensor
 # from typing import Callable, List, Optional, Tuple, Union
@@ -126,7 +142,7 @@ def multi_head_attention_forward_patched(
     )
     if has_torch_function(tens_ops):
         return handle_torch_function(
-            multi_head_attention_forward,
+            _torch_multi_head_attention_forward,
             tens_ops,
             query,
             key,
@@ -214,10 +230,12 @@ def multi_head_attention_forward_patched(
     )
     if isinstance(embed_dim, torch.Tensor):
         # embed_dim can be a tensor when JIT tracing
-        head_dim = embed_dim.div(num_heads, rounding_mode="trunc")
+        head_dim = int(embed_dim.div(num_heads, rounding_mode="trunc"))
     else:
         head_dim = embed_dim // num_heads
     assert head_dim * num_heads == embed_dim, f"embed_dim {embed_dim} not divisible by num_heads {num_heads}"
+    # eager 模式下从 shape 解包出来的是 int（上面的 Tensor 分支只在过去 JIT trace 时可能出现）
+    assert not isinstance(embed_dim, torch.Tensor)
     if use_separate_proj_weight:
         # allow MHA to have different embedding dimensions when separate projection weights are used
         assert key.shape[:2] == value.shape[:2], (

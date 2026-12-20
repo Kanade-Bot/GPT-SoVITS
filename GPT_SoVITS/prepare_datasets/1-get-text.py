@@ -9,6 +9,8 @@ if "_CUDA_VISIBLE_DEVICES" in os.environ:
     os.environ["CUDA_VISIBLE_DEVICES"] = os.environ["_CUDA_VISIBLE_DEVICES"]
 opt_dir = os.environ.get("opt_dir")
 bert_pretrained_dir = os.environ.get("bert_pretrained_dir")
+assert inp_text is not None and i_part is not None and all_parts is not None
+assert opt_dir is not None and bert_pretrained_dir is not None
 import torch
 
 is_half = eval(os.environ.get("is_half", "True")) and torch.cuda.is_available()

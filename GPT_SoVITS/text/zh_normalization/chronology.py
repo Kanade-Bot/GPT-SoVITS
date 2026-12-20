@@ -57,6 +57,7 @@ def replace_time(match) -> str:
     minute = match.group(2)
     second = match.group(4)
 
+    hour_2 = minute_2 = second_2 = None
     if is_range:
         hour_2 = match.group(6)
         minute_2 = match.group(7)
@@ -72,6 +73,7 @@ def replace_time(match) -> str:
         result += f"{_time_num2str(second)}秒"
 
     if is_range:
+        assert hour_2 is not None and minute_2 is not None  # 区间时间的正则保证一定带有时和分
         result += "至"
         result += f"{num2str(hour_2)}点"
         if minute_2.lstrip("0"):

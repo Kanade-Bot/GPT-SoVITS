@@ -87,7 +87,7 @@ def text_to_sequence(text, language, version=None):
     version = os.environ.get("version", version)
     if version is None:
         version = "v2"
-    phones = clean_text(text)
+    phones, _word2ph, _norm_text = clean_text(text, language, version)
     return cleaned_text_to_sequence(phones, version)
 
 

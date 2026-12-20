@@ -63,6 +63,7 @@ class BasicBlockERes2NetV2(nn.Module):
         out = self.bn1(out)
         out = self.relu(out)
         spx = torch.split(out, self.width, 1)
+        sp = spx[0]
         for i in range(self.nums):
             if i == 0:
                 sp = spx[i]
@@ -127,6 +128,7 @@ class BasicBlockERes2NetV2AFF(nn.Module):
         out = self.bn1(out)
         out = self.relu(out)
         spx = torch.split(out, self.width, 1)
+        sp = spx[0]
         for i in range(self.nums):
             if i == 0:
                 sp = spx[i]

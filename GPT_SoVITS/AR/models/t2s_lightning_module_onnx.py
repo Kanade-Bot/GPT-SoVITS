@@ -8,6 +8,8 @@ sys.path.append(now_dir)
 
 import torch
 from pytorch_lightning import LightningModule
+from pytorch_lightning.utilities.types import OptimizerLRSchedulerConfig
+from torch.optim.lr_scheduler import ReduceLROnPlateau
 
 from AR.models.t2s_model_onnx import Text2SemanticDecoder
 from AR.modules.lr_schedulers import WarmupCosineLRSchedule
@@ -40,6 +42,9 @@ class Text2SemanticLightningModule(LightningModule):
     def training_step(self, batch: dict, batch_idx: int):
         opt = self.optimizers()
         scheduler = self.lr_schedulers()
+        # 只支持"一个优化器 + 一个按 step 推进的 torch LRScheduler"（ReduceLROnPlateau 的 step 需要 metrics）
+        if isinstance(opt, list) or scheduler is None or isinstance(scheduler, (list, tuple, ReduceLROnPlateau)):
+            raise RuntimeError("training_step expects exactly one optimizer and one torch LRScheduler")
         loss, acc = self.model.forward(
             batch["phoneme_ids"],
             batch["phoneme_ids_len"],
@@ -94,7 +99,7 @@ class Text2SemanticLightningModule(LightningModule):
             clipping_update_period=1000,
         )
 
-        return {
+        optimizer_config: OptimizerLRSchedulerConfig = {
             "optimizer": lm_opt,
             "lr_scheduler": {
                 "scheduler": WarmupCosineLRSchedule(
@@ -107,3 +112,4 @@ class Text2SemanticLightningModule(LightningModule):
                 )
             },
         }
+        return optimizer_config

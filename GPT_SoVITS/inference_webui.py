@@ -38,6 +38,7 @@ import re
 import sys
 import traceback
 import warnings
+from typing import Any
 
 import torch
 import torchaudio
@@ -359,14 +360,17 @@ def change_sovits_weights(sovits_path, prompt_language=None, text_language=None)
             lora_alpha=lora_rank,
             init_lora_weights=True,
         )
-        vq_model.cfm = get_peft_model(vq_model.cfm, lora_config)
+        assert isinstance(vq_model, SynthesizerTrnV3)
+        cfm_lora: Any = get_peft_model(vq_model.cfm, lora_config)  # PeftModel 无 merge_and_unload 的类型信息
+        vq_model.cfm = cfm_lora  # type: ignore[reportAttributeAccessIssue]
         print(f"loading sovits_{model_version}_lora{lora_rank}")
         vq_model.load_state_dict(dict_s2["weight"], strict=False)
-        vq_model.cfm = vq_model.cfm.merge_and_unload()
+        vq_model.cfm = cfm_lora.merge_and_unload()
         # torch.save(vq_model.state_dict(),"merge_win.pth")
         vq_model.eval()
 
     if model_version in V5_VERSIONS:
+        assert isinstance(vq_model, SynthesizerTrnV3)
         vq_model.cfm.noise_temperature = None
         vq_model.cfm.use_static_cache = False
 
@@ -931,6 +935,7 @@ def get_tts_wav(
     text_language = dict_language[text_language]
 
     if not ref_free:
+        assert prompt_text is not None
         prompt_text = prompt_text.strip("\n")
         if prompt_text[-1] not in splits:
             prompt_text += "。" if prompt_language != "en" else "."
@@ -948,6 +953,7 @@ def get_tts_wav(
         zero_wav_torch = zero_wav_torch.half().to(device)
     else:
         zero_wav_torch = zero_wav_torch.to(device)
+    prompt: torch.Tensor | None = None
     if not ref_free:
         with torch.no_grad():
             wav16k = load_audio_gpu(ref_wav_path, 16000, device, match_librosa=True)
@@ -985,6 +991,8 @@ def get_tts_wav(
     texts = merge_short_text_in_array(texts, 5)
     audio_opt = []
     ###s2v3暂不支持ref_free
+    phones1: list[int] = []
+    bert1: torch.Tensor | None = None
     if not ref_free:
         phones1, bert1, _norm_text1 = get_phones_and_bert(prompt_text, prompt_language, version)
 
@@ -999,6 +1007,7 @@ def get_tts_wav(
         phones2, bert2, norm_text2 = get_phones_and_bert(text, text_language, version)
         print(i18n("前端处理后的文本(每句):"), norm_text2)
         if not ref_free:
+            assert bert1 is not None
             bert = torch.cat([bert1, bert2], 1)
             all_phoneme_ids = torch.LongTensor(phones1 + phones2).to(device)
         else:
@@ -1021,6 +1030,7 @@ def get_tts_wav(
         use_accel = t2s_model_cudagraph is not None and t2s_model_cudagraph.prepare(use_cuda_graph, use_flash_attention)
         with torch.no_grad():
             if use_accel:
+                assert t2s_model_cudagraph is not None
                 for i_text, _, phones, bert in pending_texts:
                     tokens, token_lengths = t2s_model_cudagraph.infer_batch(
                         x=[phones],
@@ -1061,17 +1071,18 @@ def get_tts_wav(
         # print(23333,is_v2pro,model_version)
         ###v3不存在以下逻辑和inp_refs
         if model_version not in v3v4set:
+            assert isinstance(vq_model, SynthesizerTrn)
             refers = []
-            if is_v2pro:
-                sv_emb = []
-                if sv_cn_model == None:
-                    init_sv_cn()
+            sv_emb = []
+            if is_v2pro and sv_cn_model == None:
+                init_sv_cn()
             if inp_refs:
                 for path in inp_refs:
                     try:  #####这里加上提取sv的逻辑，要么一堆sv一堆refer，要么单个sv单个refer
                         refer, audio_tensor = get_spepc(hps, path.name, dtype, device, is_v2pro)
                         refers.append(refer)
                         if is_v2pro:
+                            assert sv_cn_model is not None
                             sv_emb.append(sv_cn_model.compute_embedding3(audio_tensor))
                     except Exception:
                         traceback.print_exc()
@@ -1079,6 +1090,7 @@ def get_tts_wav(
                 refers, audio_tensor = get_spepc(hps, ref_wav_path, dtype, device, is_v2pro)
                 refers = [refers]
                 if is_v2pro:
+                    assert sv_cn_model is not None
                     sv_emb = [sv_cn_model.compute_embedding3(audio_tensor)]
             if is_v2pro:
                 audio = vq_model.decode(
@@ -1096,6 +1108,7 @@ def get_tts_wav(
                     speed=speed,
                 )[0][0]
         else:
+            assert isinstance(vq_model, SynthesizerTrnV3) and prompt is not None
             refer, audio_tensor = get_spepc(hps, ref_wav_path, dtype, device)
             phoneme_ids0 = torch.LongTensor(phones1).to(device).unsqueeze(0)
             phoneme_ids1 = torch.LongTensor(phones2).to(device).unsqueeze(0)
@@ -1151,6 +1164,7 @@ def get_tts_wav(
             elif hifigan_model is None or hifigan_version != "v4":
                 init_hifigan()
             vocoder_model = bigvgan_model if model_version == "v3" else hifigan_model
+            assert vocoder_model is not None
             with torch.inference_mode():
                 wav_gen = vocoder_model(cfm_res)
                 audio = wav_gen[0][0]  # .cpu().detach().numpy()
@@ -1202,7 +1216,7 @@ def split(todo_text):
 def cut1(inp):
     inp = inp.strip("\n")
     inps = split(inp)
-    split_idx = list(range(0, len(inps), 4))
+    split_idx: list[int | None] = list(range(0, len(inps), 4))
     split_idx[-1] = None
     if len(split_idx) > 1:
         opts = []

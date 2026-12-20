@@ -12,6 +12,8 @@ from feature_extractor import cnhubert
 
 opt_dir = os.environ.get("opt_dir")
 cnhubert.cnhubert_base_path = os.environ.get("cnhubert_base_dir")
+assert inp_text is not None and i_part is not None and all_parts is not None
+assert opt_dir is not None
 import torch
 
 is_half = eval(os.environ.get("is_half", "True")) and torch.cuda.is_available()
@@ -130,4 +132,4 @@ if len(nan_fails) > 0 and is_half == True:
         try:
             name2go(wav[0], wav[1])
         except Exception:
-            print(wav_name, traceback.format_exc())
+            print(wav[0], traceback.format_exc())

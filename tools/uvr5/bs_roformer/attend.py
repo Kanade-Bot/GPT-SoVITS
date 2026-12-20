@@ -1,21 +1,25 @@
+from typing import TypeVar
+
 import torch
 import torch.nn.functional as F
 from packaging import version
 from torch import einsum, nn
+
+_T = TypeVar("_T")
 
 
 def exists(val):
     return val is not None
 
 
-def default(v, d):
-    return v if exists(v) else d
+def default(v: _T | None, d: _T) -> _T:
+    return v if v is not None else d
 
 
 class Attend(nn.Module):
-    def __init__(self, dropout=0.0, flash=False, scale=None):
+    def __init__(self, dropout=0.0, flash=False, scale: float | None = None):
         super().__init__()
-        self.scale = scale
+        self.scale: float | None = scale
         self.dropout = dropout
         self.attn_dropout = nn.Dropout(dropout)
 
@@ -27,7 +31,7 @@ class Attend(nn.Module):
     def flash_attn(self, q, k, v):
         # _, heads, q_len, _, k_len, is_cuda, device = *q.shape, k.shape[-2], q.is_cuda, q.device
 
-        if exists(self.scale):
+        if self.scale is not None:
             default_scale = q.shape[-1] ** -0.5
             q = q * (self.scale / default_scale)
 

@@ -147,12 +147,14 @@ import operator
 import os
 import re
 import sys
+from typing import Any
 
 now_dir = os.getcwd()
 sys.path.append(now_dir)
 sys.path.append(f"{now_dir}/GPT_SoVITS")
 
 import logging
+import logging.config
 import signal
 import subprocess
 from io import BytesIO
@@ -163,6 +165,7 @@ import soundfile as sf
 import torch
 import torchaudio
 import uvicorn
+import uvicorn.config
 from AR.models.t2s_lightning_module import Text2SemanticLightningModule
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -447,9 +450,11 @@ def get_sovits_weights(sovits_path):
             lora_alpha=lora_rank,
             init_lora_weights=True,
         )
-        vq_model.cfm = get_peft_model(vq_model.cfm, lora_config)
+        assert isinstance(vq_model, SynthesizerTrnV3)
+        cfm_lora: Any = get_peft_model(vq_model.cfm, lora_config)  # PeftModel 无 merge_and_unload 的类型信息
+        vq_model.cfm = cfm_lora  # type: ignore[reportAttributeAccessIssue]
         vq_model.load_state_dict(dict_s2["weight"], strict=False)
-        vq_model.cfm = vq_model.cfm.merge_and_unload()
+        vq_model.cfm = cfm_lora.merge_and_unload()
         # torch.save(vq_model.state_dict(),"merge_win.pth")
         vq_model.eval()
 
@@ -920,18 +925,20 @@ def get_tts_wav(
         prompt = prompt_semantic.unsqueeze(0).to(device)
 
         is_v2pro = version in {"v2Pro", "v2ProPlus"}
+        # refer / audio_tensor are only read in the v3/v4/v5 branch below; the defaults keep them bound
+        refers = []
+        refer = audio_tensor = None
+        sv_emb = []
         if version not in {"v3", "v4"} | V5_VERSIONS:
-            refers = []
-            if is_v2pro:
-                sv_emb = []
-                if sv_cn_model == None:
-                    init_sv_cn()
+            if is_v2pro and sv_cn_model == None:
+                init_sv_cn()
             if inp_refs:
                 for path in inp_refs:
                     try:  #####这里加上提取sv的逻辑，要么一堆sv一堆refer，要么单个sv单个refer
                         refer, audio_tensor = get_spepc(hps, path.name, dtype, device, is_v2pro)
                         refers.append(refer)
                         if is_v2pro:
+                            assert sv_cn_model is not None
                             sv_emb.append(sv_cn_model.compute_embedding3(audio_tensor))
                     except Exception as e:
                         logger.error(e)
@@ -939,6 +946,7 @@ def get_tts_wav(
                 refers, audio_tensor = get_spepc(hps, ref_wav_path, dtype, device, is_v2pro)
                 refers = [refers]
                 if is_v2pro:
+                    assert sv_cn_model is not None
                     sv_emb = [sv_cn_model.compute_embedding3(audio_tensor)]
         else:
             refer, audio_tensor = get_spepc(hps, ref_wav_path, dtype, device)
@@ -1064,6 +1072,7 @@ def get_tts_wav(
             else:
                 init_hifigan(version)
             vocoder_model = bigvgan_model if version == "v3" else hifigan_model
+            assert vocoder_model is not None
             with torch.inference_mode():
                 wav_gen = vocoder_model(cfm_res)
                 audio = wav_gen[0][0].cpu().detach().numpy()

@@ -119,6 +119,7 @@ for i, (wav, lang, text) in enumerate(sample, 1):
     chunks, sr = [], None
     for sr, chunk in tts.run(inputs):
         chunks.append(chunk)
+    assert sr is not None  # tts.run 至少会 yield 一次 (采样率, 音频)
     audio = np.concatenate(chunks)
     sf.write(gen, audio, sr)
     dt = time.time() - t1

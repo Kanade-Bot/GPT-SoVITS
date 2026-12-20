@@ -1,9 +1,11 @@
 # modified from https://github.com/lifeiteng/vall-e/blob/main/valle/modules/transformer.py
+from __future__ import annotations
+
 import copy
 import numbers
-from collections.abc import Callable
+from collections.abc import Callable, MutableSequence
 from functools import partial
-from typing import Any
+from typing import Any, TypeVar, cast, overload
 
 import torch
 from torch import Tensor, nn
@@ -13,6 +15,7 @@ from AR.modules.activation_onnx import MultiheadAttention
 from AR.modules.scaling import BalancedDoubleSwish
 
 _shape_t = int | list[int] | torch.Size
+_T = TypeVar("_T", bound=nn.Module)
 
 
 class LayerNorm(nn.Module):
@@ -51,7 +54,12 @@ class LayerNorm(nn.Module):
             nn.init.ones_(self.weight)
             nn.init.zeros_(self.bias)
 
-    def forward(self, input: Tensor, embedding: Any = None) -> Tensor:
+    @overload
+    def forward(self, input: Tensor, embedding: Any = None) -> Tensor: ...
+    @overload
+    def forward(self, input: tuple[Tensor, Any], embedding: Any = None) -> tuple[Tensor, Any]: ...
+
+    def forward(self, input, embedding: Any = None):
         if isinstance(input, tuple):
             input, embedding = input
             return (
@@ -82,7 +90,12 @@ class IdentityNorm(nn.Module):
     ) -> None:
         super().__init__()
 
-    def forward(self, input: Tensor, embedding: Any = None) -> Tensor:
+    @overload
+    def forward(self, input: Tensor, embedding: Any = None) -> Tensor: ...
+    @overload
+    def forward(self, input: tuple[Tensor, Any], embedding: Any = None) -> tuple[Tensor, Any]: ...
+
+    def forward(self, input, embedding: Any = None):
         if isinstance(input, tuple):
             return input
 
@@ -111,9 +124,9 @@ class TransformerEncoder(nn.Module):
 
     __constants__ = ["norm"]
 
-    def __init__(self, encoder_layer, num_layers, norm=None):
+    def __init__(self, encoder_layer: TransformerEncoderLayer, num_layers: int, norm: nn.Module | None = None):
         super().__init__()
-        self.layers = _get_clones(encoder_layer, num_layers)
+        self.layers: MutableSequence[TransformerEncoderLayer] = _get_clones(encoder_layer, num_layers)
         self.num_layers = num_layers
         self.norm = norm
 
@@ -123,7 +136,7 @@ class TransformerEncoder(nn.Module):
         mask: Tensor | None = None,
         src_key_padding_mask: Tensor | None = None,
         return_layer_states: bool = False,
-        cache=None,
+        cache: dict[str, Any] | None = None,
     ) -> Tensor:
         output = src
         for mod in self.layers:
@@ -154,15 +167,15 @@ class TransformerEncoderLayer(nn.Module):
         norm_first: bool = False,
         device=None,
         dtype=None,
-        linear1_self_attention_cls: nn.Module = nn.Linear,
-        linear2_self_attention_cls: nn.Module = nn.Linear,
-        linear1_feedforward_cls: nn.Module = nn.Linear,
-        linear2_feedforward_cls: nn.Module = nn.Linear,
-        layer_norm_cls: nn.Module = LayerNorm,
+        linear1_self_attention_cls: Callable[..., nn.Linear] = nn.Linear,
+        linear2_self_attention_cls: Callable[..., nn.Linear] = nn.Linear,
+        linear1_feedforward_cls: Callable[..., nn.Linear] = nn.Linear,
+        linear2_feedforward_cls: Callable[..., nn.Linear] = nn.Linear,
+        layer_norm_cls: Callable[..., LayerNorm] = LayerNorm,
         layer_norm_eps: float = 1e-5,
         adaptive_layer_norm=False,
     ) -> None:
-        factory_kwargs = {"device": device, "dtype": dtype}
+        factory_kwargs: dict[str, Any] = {"device": device, "dtype": dtype}
         super().__init__()
         self.self_attn = MultiheadAttention(
             d_model,  # 512 16
@@ -179,13 +192,16 @@ class TransformerEncoderLayer(nn.Module):
         self.norm_first = norm_first
         self.dropout1 = nn.Dropout(dropout)
         self.dropout2 = nn.Dropout(dropout)
+        act: Callable[[Tensor], Tensor]
         if isinstance(activation, str):
-            activation = _get_activation_fn(activation)
+            act = _get_activation_fn(activation)
         elif isinstance(activation, partial):
-            activation = activation(d_model)
+            act = activation(d_model)
         elif activation == BalancedDoubleSwish:
-            activation = BalancedDoubleSwish(d_model)
-        self.activation = activation
+            act = BalancedDoubleSwish(d_model)
+        else:
+            act = activation
+        self.activation = act
 
         norm1 = layer_norm_cls(d_model, eps=layer_norm_eps, **factory_kwargs)
         norm2 = layer_norm_cls(d_model, eps=layer_norm_eps, **factory_kwargs)
@@ -207,7 +223,7 @@ class TransformerEncoderLayer(nn.Module):
         src: Tensor,
         src_mask: Tensor | None = None,
         src_key_padding_mask: Tensor | None = None,
-        cache=None,
+        cache: dict[str, Any] | None = None,
     ) -> Tensor:
         x = src
         stage_embedding = None
@@ -245,14 +261,19 @@ class TransformerEncoderLayer(nn.Module):
 class AdaptiveLayerNorm(nn.Module):
     r"""Adaptive Layer Normalization"""
 
-    def __init__(self, d_model, norm) -> None:
+    def __init__(self, d_model, norm: LayerNorm) -> None:
         super().__init__()
         self.project_layer = nn.Linear(d_model, 2 * d_model)
         self.norm = norm
         self.d_model = d_model
         self.eps = self.norm.eps
 
-    def forward(self, input: Tensor, embedding: Tensor = None) -> Tensor:
+    @overload
+    def forward(self, input: Tensor, embedding: Tensor | None = None) -> Tensor: ...
+    @overload
+    def forward(self, input: tuple[Tensor, Any], embedding: Tensor | None = None) -> tuple[Tensor, Any]: ...
+
+    def forward(self, input, embedding: Tensor | None = None):
         if isinstance(input, tuple):
             input, embedding = input
             weight, bias = torch.split(
@@ -270,8 +291,9 @@ class AdaptiveLayerNorm(nn.Module):
         return weight * self.norm(input) + bias
 
 
-def _get_clones(module, N):
-    return nn.ModuleList([copy.deepcopy(module) for i in range(N)])
+def _get_clones(module: _T, N: int) -> MutableSequence[_T]:
+    # ModuleList 的构造函数不是泛型的，这里按元素的实际类型标注
+    return cast("MutableSequence[_T]", nn.ModuleList([copy.deepcopy(module) for i in range(N)]))
 
 
 def _get_activation_fn(activation: str) -> Callable[[Tensor], Tensor]:

@@ -117,6 +117,7 @@ class T2SModel(nn.Module):
         y, k, v, y_emb, x_example = self.first_stage_decoder(x, prompts)
 
         stop = False
+        idx = 1
         for idx in range(1, 1500):
             # [1, N] [N_layer, N, 1, 512] [N_layer, N, 1, 512] [1, N, 512] [1] [1, N, 512] [1, N]
             enco = self.stage_decoder(y, k, v, y_emb, x_example)

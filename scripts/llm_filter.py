@@ -101,6 +101,7 @@ def call_with_retry(api_key: str, base_url: str, sentences: list[str]) -> list[i
                 time.sleep(2)
                 continue
             raise
+    raise AssertionError("unreachable: 每次尝试要么返回要么抛出")
 
 
 def main() -> None:

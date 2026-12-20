@@ -3,6 +3,8 @@
 
 import re
 import unicodedata
+from collections.abc import Callable
+from typing import cast
 
 import inflect
 
@@ -25,6 +27,9 @@ measurement_map = {
 
 # 识别 12,000 类型
 _inflect = inflect.engine()
+# inflect 的存根把 number_to_words 的参数/返回值类型写得很窄；这里只在默认分组下调用，传入整数、返回 str
+_number_to_words: Callable[..., str] = cast("Callable[..., str]", _inflect.number_to_words)
+_ordinal: Callable[..., str] = _inflect.ordinal
 
 # 转化数字序数词
 _ordinal_number_re = re.compile(r"\b([0-9]+)\. ")
@@ -68,7 +73,7 @@ def _convert_ordinal(m):
         output: "1st"
     然后在后面的 _expand_ordinal, 将其转化为 first 这类的
     """
-    ordinal = _inflect.ordinal(m.group(1))
+    ordinal = _ordinal(m.group(1))
     return ordinal + ", "
 
 
@@ -89,8 +94,8 @@ def _expand_time(m):
     if hours > 12:
         hours -= 12
 
-    hour_word = _inflect.number_to_words(hours)
-    minute_word = _inflect.number_to_words(minutes) if minutes != 0 else ""
+    hour_word = _number_to_words(hours)
+    minute_word = _number_to_words(minutes) if minutes != 0 else ""
 
     if minutes == 0:
         return f"{hour_word} o'clock {period}"
@@ -200,7 +205,7 @@ def _expend_fraction(m):
     match = m.group(0)
     numerator, denominator = map(int, match.split("/"))
 
-    numerator_part = _inflect.number_to_words(numerator)
+    numerator_part = _number_to_words(numerator)
     if denominator == 2:
         if numerator == 1:
             denominator_part = "half"
@@ -209,7 +214,7 @@ def _expend_fraction(m):
     elif denominator == 1:
         return f"{numerator_part}"
     else:
-        denominator_part = _inflect.ordinal(_inflect.number_to_words(denominator))
+        denominator_part = _ordinal(_number_to_words(denominator))
         if numerator > 1:
             denominator_part += "s"
 
@@ -217,7 +222,7 @@ def _expend_fraction(m):
 
 
 def _expand_ordinal(m):
-    return _inflect.number_to_words(m.group(0))
+    return _number_to_words(m.group(0))
 
 
 def _expand_number(m):
@@ -226,11 +231,11 @@ def _expand_number(m):
         if num == 2000:
             return "two thousand"
         if num > 2000 and num < 2010:
-            return "two thousand " + _inflect.number_to_words(num % 100)
+            return "two thousand " + _number_to_words(num % 100)
         if num % 100 == 0:
-            return _inflect.number_to_words(num // 100) + " hundred"
-        return _inflect.number_to_words(num, andword="", zero="oh", group=2).replace(", ", " ")
-    return _inflect.number_to_words(num, andword="")
+            return _number_to_words(num // 100) + " hundred"
+        return _number_to_words(num, andword="", zero="oh", group=2).replace(", ", " ")
+    return _number_to_words(num, andword="")
 
 
 # 加减乘除

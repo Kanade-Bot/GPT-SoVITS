@@ -39,13 +39,13 @@ REF_TEXT = "あ、望月さんかな。鍵開けなくちゃ"
 class ReqState:
     """网关侧跟踪一个在途请求：当前音轨缓冲与元数据"""
 
-    def __init__(self, rid):
+    def __init__(self, rid: str):
         self.rid = rid
-        self.tracks = []  # [(meta, bytes)]
-        self.cur_meta = None
+        self.tracks: list[tuple[dict, bytes]] = []  # [(meta, bytes)]
+        self.cur_meta: dict | None = None
         self.cur_buf = bytearray()
-        self.done = None  # tts.done payload
-        self.err = None  # (code, message)
+        self.done: dict | None = None  # tts.done payload
+        self.err: tuple[object, object] | None = None  # (code, message)
         self.acked_cancel = False
 
 
@@ -143,6 +143,7 @@ class MockGateway:
                 st.cur_meta = p
                 st.cur_buf = bytearray()
             elif mtype == "tts.audio.end":
+                assert st.cur_meta is not None, "tts.audio.end 之前没有收到 tts.audio.begin"
                 st.tracks.append((st.cur_meta, bytes(st.cur_buf)))
                 st.cur_meta = None
             elif mtype == "tts.done":
@@ -179,6 +180,7 @@ class MockGateway:
         )
         ok = st.done is not None and len(st.tracks) == 1 and st.tracks[0][0]["role"] == "final"
         if ok:
+            assert st.done is not None
             meta, blob = st.tracks[0]
             path = os.path.join(self.args.out, "t1_mode0_final.wav")
             await asyncio.to_thread(Path(path).write_bytes, blob)
@@ -222,6 +224,7 @@ class MockGateway:
         roles = [m["role"] for m, _ in st.tracks]
         ok = st.done is not None and roles == ["stream", "final"]
         if ok:
+            assert st.done is not None
             (smeta, sbytes), (fmeta, fblob) = st.tracks
             spath = os.path.join(self.args.out, "t2_stream.pcm")
             fpath = os.path.join(self.args.out, "t2_final.wav")

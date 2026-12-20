@@ -21,7 +21,7 @@ from transformers import (
     Wav2Vec2FeatureExtractor,
 )
 
-cnhubert_base_path = None
+cnhubert_base_path: str | None = None
 
 
 class CNHubert(nn.Module):
@@ -29,9 +29,7 @@ class CNHubert(nn.Module):
         super().__init__()
         if base_path is None:
             base_path = cnhubert_base_path
-        if os.path.exists(base_path):
-            ...
-        else:
+        if base_path is None or not os.path.exists(base_path):
             raise FileNotFoundError(base_path)
         # transformers>=5 默认按权重文件自身精度加载（这份底模存的是 fp16），先统一转成 fp32，
         # 是否半精度由上层按 is_half 再 .half()
@@ -106,6 +104,6 @@ def get_content(hmodel, wav_16k_tensor):
 if __name__ == "__main__":
     model = get_model()
     src_path = "/Users/Shared/原音频2.wav"
-    wav_16k_tensor = utils.load_wav_to_torch_and_resample(src_path, 16000)
+    wav_16k_tensor, _sr = utils.load_wav_to_torch(src_path)
     feats = get_content(model, wav_16k_tensor)
     print(feats.shape)

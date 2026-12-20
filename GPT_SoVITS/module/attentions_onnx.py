@@ -178,6 +178,8 @@ class MultiHeadAttention(nn.Module):
         nn.init.xavier_uniform_(self.conv_v.weight)
         if proximal_init:
             with torch.no_grad():
+                assert self.conv_q.weight is not None and self.conv_q.bias is not None
+                assert self.conv_k.weight is not None and self.conv_k.bias is not None
                 self.conv_k.weight.copy_(self.conv_q.weight)
                 self.conv_k.bias.copy_(self.conv_q.bias)
 
@@ -240,6 +242,7 @@ class MultiHeadAttention(nn.Module):
         return ret
 
     def _get_relative_embeddings(self, relative_embeddings, length):
+        assert self.window_size is not None
         # Pad first before slice to avoid using cond ops.
         pad_l = torch.zeros((1), dtype=torch.int64) + length - (self.window_size + 1)
         pad_s = torch.zeros((1), dtype=torch.int64) + (self.window_size + 1) - length

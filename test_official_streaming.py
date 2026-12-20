@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
@@ -27,6 +28,7 @@ from GPT_SoVITS.Accel.PyTorch.AR.t2s_engine import T2SEngine
 # eagerly import the full TTS stack (and its optional librosa/numba cache).
 _streaming_path = Path(__file__).resolve().parent / "GPT_SoVITS" / "TTS_infer_pack" / "streaming.py"
 _streaming_spec = importlib.util.spec_from_file_location("GPT_SoVITS.TTS_infer_pack.streaming", _streaming_path)
+assert _streaming_spec is not None and _streaming_spec.loader is not None
 _streaming_module = importlib.util.module_from_spec(_streaming_spec)
 _streaming_spec.loader.exec_module(_streaming_module)
 v2_token_chunks = _streaming_module.v2_token_chunks
@@ -119,7 +121,8 @@ class AdapterTests(unittest.TestCase):
                 )
             )
             handle.done = True
-        a = AccelInference.__new__(AccelInference)
+        # 测试替身：用 __new__ 跳过 __init__，只填充本用例用到的属性
+        a: Any = AccelInference.__new__(AccelInference)
         a.device = torch.device("cpu")
         a._mode_lock = threading.RLock()
         a._request_ids = count()
@@ -437,7 +440,8 @@ class CancelTests(unittest.TestCase):
             self._assert_owner_thread_releases(waiting)
 
     def _assert_owner_thread_releases(self, waiting):
-        e = T2SEngine.__new__(T2SEngine)
+        # 测试替身：用 __new__ 跳过 __init__，只填充本用例用到的属性
+        e: Any = T2SEngine.__new__(T2SEngine)
         e._stop_event = threading.Event()
         e._loop_thread = None
         handle = T2SRequestHandle("test")

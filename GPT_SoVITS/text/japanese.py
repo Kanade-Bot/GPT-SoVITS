@@ -210,7 +210,9 @@ def pyopenjtalk_g2p_prosody(text, drop_unvoiced_vowels=True):
         lab_curr = labels[n]
 
         # current phoneme
-        p3 = re.search(r"\-(.*?)\+", lab_curr).group(1)
+        m = re.search(r"\-(.*?)\+", lab_curr)
+        assert m is not None  # pyopenjtalk 的每个标签都带有 -...+ 段
+        p3 = m.group(1)
         # deal unvoiced vowels as normal vowels
         if drop_unvoiced_vowels and p3 in "AEIOU":
             p3 = p3.lower()

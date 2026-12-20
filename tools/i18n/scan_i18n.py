@@ -4,7 +4,7 @@ import json
 import os
 from collections import OrderedDict
 
-I18N_JSON_DIR: os.PathLike = os.path.join(os.path.dirname(os.path.relpath(__file__)), "locale")
+I18N_JSON_DIR: str = os.path.join(os.path.dirname(os.path.relpath(__file__)), "locale")
 DEFAULT_LANGUAGE: str = "zh_CN"  # 默认语言
 TITLE_LEN: int = 60  # 标题显示长度
 KEY_LEN: int = 30  # 键名显示长度
@@ -17,8 +17,9 @@ def extract_i18n_strings(node):
 
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "i18n":
         for arg in node.args:
-            if isinstance(arg, ast.Str):
-                i18n_strings.append(arg.s)
+            # ast.Str / .s 在 Python 3.12 起已移除，字符串字面量统一走 ast.Constant
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                i18n_strings.append(arg.value)
 
     for child_node in ast.iter_child_nodes(node):
         i18n_strings.extend(extract_i18n_strings(child_node))

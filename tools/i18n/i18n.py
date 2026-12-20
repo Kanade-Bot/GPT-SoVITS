@@ -2,7 +2,7 @@ import json
 import locale
 import os
 
-I18N_JSON_DIR: os.PathLike = os.path.join(os.path.dirname(os.path.relpath(__file__)), "locale")
+I18N_JSON_DIR: str = os.path.join(os.path.dirname(os.path.relpath(__file__)), "locale")
 
 
 def load_language_list(language):
@@ -20,10 +20,10 @@ def scan_language_list():
 
 
 class I18nAuto:
-    def __init__(self, language=None):
-        if language in ["Auto", None]:
-            language = locale.getdefaultlocale()[0]
-            # getlocale can't identify the system's language ((None, None))
+    def __init__(self, language: str | None = None):
+        if language is None or language == "Auto":
+            # getlocale can't identify the system's language ((None, None))，此时与下面一样回退到 en_US
+            language = locale.getdefaultlocale()[0] or "en_US"
         if not os.path.exists(os.path.join(I18N_JSON_DIR, f"{language}.json")):
             language = "en_US"
         self.language = language

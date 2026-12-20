@@ -148,6 +148,7 @@ def clip_grad_value_(parameters, clip_value, norm_type=2):
 
     total_norm = 0
     for p in parameters:
+        assert p.grad is not None
         param_norm = p.grad.data.norm(norm_type)
         total_norm += param_norm.item() ** norm_type
         if clip_value is not None:

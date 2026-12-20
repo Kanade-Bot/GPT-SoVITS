@@ -7,7 +7,9 @@ import sys
 import threading
 import types
 import unittest
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 from unittest.mock import patch
 
 import numpy as np
@@ -33,7 +35,7 @@ class _FakePipeline:
     def __init__(self, config):
         self.configs = config
         self.calls = []
-        self.script_factory = None
+        self.script_factory: Callable[..., Any] | None = None
         self.closed = []
         self.setter_calls = []
 
@@ -61,7 +63,8 @@ class _FakePipeline:
         self.setter_calls.append(("sovits", path, threading.current_thread().name))
 
 
-def _load_api_module():
+def _load_api_module() -> Any:
+    # api_v2.py 按文件路径动态加载，返回的模块按动态对象对待（属性不做静态检查）
     root = Path(__file__).resolve().parent
     portable = _module(
         "tools.portable_runtime",
@@ -78,6 +81,7 @@ def _load_api_module():
     streaming_spec = importlib.util.spec_from_file_location(
         streaming_name, root / "GPT_SoVITS" / "TTS_infer_pack" / "streaming.py"
     )
+    assert streaming_spec is not None and streaming_spec.loader is not None
     streaming = importlib.util.module_from_spec(streaming_spec)
     replacements = {
         "tools": _module("tools", package=True),
@@ -93,6 +97,7 @@ def _load_api_module():
         streaming_name: streaming,
     }
     spec = importlib.util.spec_from_file_location("api_v2_streaming_test_module", root / "api_v2.py")
+    assert spec is not None and spec.loader is not None
     api = importlib.util.module_from_spec(spec)
     replacements[spec.name] = api
     with patch.dict(sys.modules, replacements), patch.object(sys, "argv", [sys.argv[0]]):
@@ -326,7 +331,7 @@ class APIV2StreamingTests(unittest.TestCase):
             {"streaming_mode": 2, "media_type": "ogg"},
             {"streaming_mode": 2, "streaming_chunk_seconds": 0},
         ):
-            invalid = self.request(text_split_method="cut0", streaming_mode=2, gpt_streaming=True)
+            invalid: dict[str, Any] = self.request(text_split_method="cut0", streaming_mode=2, gpt_streaming=True)
             invalid.update(bad)
             response = self.client.post("/tts", json=invalid)
             self.assertEqual(response.status_code, 400)

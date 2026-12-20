@@ -53,6 +53,9 @@ class AudioPre:
             os.makedirs(vocal_root, exist_ok=True)
         X_wave, _y_wave, X_spec_s, _y_spec_s = {}, {}, {}, {}
         bands_n = len(self.mp.param["band"])
+        # set only for the top band when high_end_process != "none"; read below only for mirroring
+        input_high_end = None
+        input_high_end_h = 0
         # print(bands_n)
         for d in range(bands_n, 0, -1):
             bp = self.mp.param["band"][d]
@@ -223,6 +226,9 @@ class AudioPreDeEcho:
             os.makedirs(vocal_root, exist_ok=True)
         X_wave, _y_wave, X_spec_s, _y_spec_s = {}, {}, {}, {}
         bands_n = len(self.mp.param["band"])
+        # set only for the top band when high_end_process != "none"; read below only for mirroring
+        input_high_end = None
+        input_high_end_h = 0
         # print(bands_n)
         for d in range(bands_n, 0, -1):
             bp = self.mp.param["band"][d]

@@ -1,4 +1,6 @@
 import math
+from collections.abc import MutableSequence
+from typing import cast
 
 import torch
 from f5_tts.model import DiT
@@ -416,7 +418,9 @@ class Generator(torch.nn.Module):
                 )
             )
 
-        self.resblocks = nn.ModuleList()
+        # ModuleList 在类型存根里不是泛型，这里按元素的实际类型标注
+        self.resblocks = cast("MutableSequence[modules.ResBlock1 | modules.ResBlock2]", nn.ModuleList())
+        ch = upsample_initial_channel
         for i in range(len(self.ups)):
             ch = upsample_initial_channel // (2 ** (i + 1))
             for _j, (k, d) in enumerate(zip(resblock_kernel_sizes, resblock_dilation_sizes)):
@@ -436,12 +440,9 @@ class Generator(torch.nn.Module):
         for i in range(self.num_upsamples):
             x = F.leaky_relu(x, modules.LRELU_SLOPE)
             x = self.ups[i](x)
-            xs = None
-            for j in range(self.num_kernels):
-                if xs is None:
-                    xs = self.resblocks[i * self.num_kernels + j](x)
-                else:
-                    xs += self.resblocks[i * self.num_kernels + j](x)
+            xs = self.resblocks[i * self.num_kernels](x)
+            for j in range(1, self.num_kernels):
+                xs += self.resblocks[i * self.num_kernels + j](x)
             x = xs / self.num_kernels
         x = F.leaky_relu(x)
         x = self.conv_post(x)
@@ -671,8 +672,9 @@ class Quantizer(torch.nn.Module):
     def __init__(self, embed_dim=512, n_code_groups=4, n_codes=160):
         super().__init__()
         assert embed_dim % n_code_groups == 0
-        self.quantizer_modules = nn.ModuleList(
-            [Quantizer_module(n_codes, embed_dim // n_code_groups) for _ in range(n_code_groups)]
+        self.quantizer_modules = cast(
+            "MutableSequence[Quantizer_module]",
+            nn.ModuleList([Quantizer_module(n_codes, embed_dim // n_code_groups) for _ in range(n_code_groups)]),
         )
         self.n_code_groups = n_code_groups
         self.embed_dim = embed_dim

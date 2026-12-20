@@ -107,6 +107,7 @@ class CascadedNet(nn.Module):
 
     def predict_mask(self, x):
         mask = self.forward(x)
+        assert isinstance(mask, torch.Tensor)  # forward returns (mask, aux) only while training
 
         if self.offset > 0:
             mask = mask[:, :, :, self.offset : -self.offset]

@@ -8,7 +8,7 @@ import torch.nn.functional as F
 from torch import nn
 
 if "sinc" in dir(torch):
-    sinc = torch.sinc
+    sinc = torch.sinc  # type: ignore[reportAssignmentType]
 else:
     # This code is adopted from adefossez's julius.core.sinc under the MIT License
     # https://adefossez.github.io/julius/julius/core.html
@@ -56,12 +56,14 @@ def kaiser_sinc_filter1d(cutoff, half_width, kernel_size):  # return filter [1,1
         Normalize filter to have sum = 1, otherwise we will have a small leakage of the constant component in the input signal.
         """
         filter_ /= filter_.sum()
-        filter = filter_.view(1, 1, kernel_size)
+    filter = filter_.view(1, 1, kernel_size)
 
     return filter
 
 
 class LowPassFilter1d(nn.Module):
+    filter: torch.Tensor  # registered buffer
+
     def __init__(
         self,
         cutoff=0.5,

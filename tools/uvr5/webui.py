@@ -1,6 +1,7 @@
 import logging
 import os
 import traceback
+from typing import Any
 
 import gradio as gr
 
@@ -44,6 +45,7 @@ def html_center(text, label="p"):
 
 def uvr(model_name, inp_root, save_root_vocal, paths, save_root_ins, agg, format0):
     infos = []
+    pre_fun: Any = None  # one of the separator loaders below; cleaned up best-effort in finally
     try:
         inp_root = clean_path(inp_root)
         save_root_vocal = clean_path(save_root_vocal)

@@ -46,7 +46,7 @@ def clean_path(path_str: str):
     )  # path_str.strip(" ").strip('\'').strip("\n").strip('"').strip(" ").strip("\u202a")
 
 
-def check_for_existance(file_list: list | None = None, is_train=False, is_dataset_processing=False):
+def check_for_existance(file_list: list, is_train=False, is_dataset_processing=False):
     files_status = []
     if is_train == True and file_list:
         file_list.append(os.path.join(file_list[0], "2-name2text.txt"))
@@ -86,7 +86,7 @@ def check_for_existance(file_list: list | None = None, is_train=False, is_datase
     return True
 
 
-def check_details(path_list=None, is_train=False, is_dataset_processing=False):
+def check_details(path_list: list, is_train=False, is_dataset_processing=False):
     if is_dataset_processing:
         list_path, audio_path = path_list
         if not list_path.endswith(".list"):

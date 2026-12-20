@@ -11,6 +11,8 @@ if "_CUDA_VISIBLE_DEVICES" in os.environ:
 
 opt_dir = os.environ.get("opt_dir")
 sv_path = os.environ.get("sv_path")
+assert inp_text is not None and i_part is not None and all_parts is not None
+assert opt_dir is not None
 import torch
 
 is_half = eval(os.environ.get("is_half", "True")) and torch.cuda.is_available()
@@ -58,6 +60,7 @@ else:
 
 class SV:
     def __init__(self, device, is_half):
+        assert sv_path is not None
         pretrained_state = torch.load(sv_path, map_location="cpu")
         embedding_model = ERes2NetV2(baseWidth=24, scale=4, expansion=4)
         embedding_model.load_state_dict(pretrained_state)

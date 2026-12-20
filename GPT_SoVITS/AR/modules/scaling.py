@@ -18,6 +18,9 @@ import random
 import torch
 from torch import Tensor, nn
 
+# torch 2.16 起这两个函数仍在 torch.jit 命名空间里保留，但存根未把它们标成公开导出
+from torch.jit import is_scripting, is_tracing  # type: ignore[reportPrivateImportUsage]
+
 
 class DoubleSwishFunction(torch.autograd.Function):
     """
@@ -66,13 +69,13 @@ class DoubleSwishFunction(torch.autograd.Function):
         return y
 
     @staticmethod
-    def backward(ctx, y_grad: Tensor) -> Tensor:
+    def backward(ctx, *grad_outputs: Tensor) -> Tensor:
         (d,) = ctx.saved_tensors
         # the same constants as used in forward pass.
         floor = -0.043637
         ceil = 1.2
         d = d * ((ceil - floor) / 255.0) + floor
-        return y_grad * d
+        return grad_outputs[0] * d
 
 
 class DoubleSwish(torch.nn.Module):
@@ -80,7 +83,7 @@ class DoubleSwish(torch.nn.Module):
         """Return double-swish activation function which is an approximation to Swish(Swish(x)),
         that we approximate closely with x * sigmoid(x-1).
         """
-        if torch.jit.is_scripting() or torch.jit.is_tracing():
+        if is_scripting() or is_tracing():
             return x * torch.sigmoid(x - 1.0)
         return DoubleSwishFunction.apply(x)
 
@@ -105,7 +108,8 @@ class ActivationBalancerFunction(torch.autograd.Function):
         return x
 
     @staticmethod
-    def backward(ctx, x_grad: Tensor) -> tuple[Tensor, None, None, None]:
+    def backward(ctx, *grad_outputs: Tensor) -> tuple[Tensor, None, None, None]:
+        x_grad = grad_outputs[0]
         if len(ctx.saved_tensors) == 3:
             xgt0, scale_factor, sign_factor = ctx.saved_tensors
             for _ in range(ctx.channel_dim, x_grad.ndim - 1):
@@ -140,7 +144,7 @@ def _compute_scale_factor(
     x_abs_mean = torch.mean(x.abs(), dim=sum_dims).to(torch.float32)
 
     if min_abs == 0.0:
-        below_threshold = 0.0
+        below_threshold: Tensor | float = 0.0
     else:
         # below_threshold is 0 if x_abs_mean > min_abs, can be at most max_factor if
         # x_abs)_mean , min_abs.
@@ -148,7 +152,10 @@ def _compute_scale_factor(
 
     above_threshold = ((x_abs_mean - max_abs) * (gain_factor / max_abs)).clamp(min=0, max=max_factor)
 
-    return below_threshold - above_threshold
+    if isinstance(below_threshold, Tensor):
+        return below_threshold - above_threshold
+    # 等价于 below_threshold - above_threshold（Python 对 float - Tensor 走的就是 __rsub__）
+    return above_threshold.__rsub__(below_threshold)
 
 
 def _compute_sign_factor(
@@ -163,6 +170,7 @@ def _compute_sign_factor(
         channel_dim += x.ndim
     sum_dims = [d for d in range(x.ndim) if d != channel_dim]
     proportion_positive = torch.mean((x > 0).to(torch.float32), dim=sum_dims)
+    factor1: Tensor | float
     if min_positive == 0.0:
         factor1 = 0.0
     else:
@@ -180,7 +188,7 @@ def _compute_sign_factor(
         )
     sign_factor = factor1 - factor2
     # require min_positive != 0 or max_positive != 1:
-    assert not isinstance(sign_factor, float)
+    assert isinstance(sign_factor, Tensor)
     return sign_factor
 
 
@@ -212,17 +220,19 @@ class ActivationBalancer(torch.nn.Module):
               change in gradient once the constraints on min_abs and max_abs
               are violated.
            min_abs:  the minimum average-absolute-value difference from the mean
-               value per channel, which we allow, before we start to modify
-               the derivatives to prevent this.
+              value per channel, which we allow, before we start to modify
+              the derivatives to prevent this.
            max_abs:  the maximum average-absolute-value difference from the mean
-               value per channel, which we allow, before we start to modify
-               the derivatives to prevent this.
+              value per channel, which we allow, before we start to modify
+              the derivatives to prevent this.
           min_prob: determines the minimum probability with which we modify the
              gradients for the {min,max}_positive and {min,max}_abs constraints,
              on each forward().  This is done randomly to prevent all layers
              from doing it at the same time.  Early in training we may use
              higher probabilities than this; it will decay to this value.
     """
+
+    count: torch.Tensor
 
     def __init__(
         self,
@@ -256,7 +266,7 @@ class ActivationBalancer(torch.nn.Module):
         self.register_buffer("count", torch.tensor(0, dtype=torch.int64))
 
     def forward(self, x: Tensor) -> Tensor:
-        if torch.jit.is_scripting() or not x.requires_grad or torch.jit.is_tracing():
+        if is_scripting() or not x.requires_grad or is_tracing():
             return _no_op(x)
 
         count = self.cpu_count
@@ -304,7 +314,7 @@ class ActivationBalancer(torch.nn.Module):
 
 
 def _no_op(x: Tensor) -> Tensor:
-    if torch.jit.is_scripting() or torch.jit.is_tracing():
+    if is_scripting() or is_tracing():
         return x
     else:
         # a no-op function that will have a node in the autograd graph,

@@ -15,7 +15,11 @@
 # limitations under the License.
 import contextlib
 import logging
+import operator
 from collections import defaultdict
+from collections.abc import Callable
+from functools import reduce
+from typing import Any
 
 import torch
 from torch import Tensor
@@ -85,8 +89,6 @@ class BatchedOptimizer(Optimizer):
         batches_names = [batches_names[batches_names_keys[idx]] for idx in sorted_idx]
         batches = [batches[batches_names_keys[idx]] for idx in sorted_idx]
 
-        stacked_params_dict = {}
-
         # turn batches into a list, in deterministic order.
         # tuples will contain tuples of (stacked_param, state, stacked_params_names),
         # one for each batch in `batches`.
@@ -101,7 +103,6 @@ class BatchedOptimizer(Optimizer):
             p_stacked = torch.stack(batch)
             grad = torch.stack([torch.zeros_like(p) if p.grad is None else p.grad for p in batch])
             p_stacked.grad = grad
-            stacked_params_dict[key] = p_stacked
             tuples.append((p_stacked, state, batch_names))
 
         yield tuples  # <-- calling code will do the actual optimization here!
@@ -195,7 +196,7 @@ class ScaledAdam(BatchedOptimizer):
         super().__setstate__(state)
 
     @torch.no_grad()
-    def step(self, closure=None):
+    def step(self, closure: Callable[[], float] | None = None) -> Any:
         """Performs a single optimization step.
 
         Arguments:
@@ -222,6 +223,7 @@ class ScaledAdam(BatchedOptimizer):
                     # Perform optimization step.
                     # grad is not going to be None, we handled that when creating the batches.
                     grad = p.grad
+                    assert grad is not None
                     if grad.is_sparse:
                         raise RuntimeError("ScaledAdam optimizer does not support sparse gradients")
                     # State initialization
@@ -302,6 +304,7 @@ class ScaledAdam(BatchedOptimizer):
         tot_sumsq = torch.tensor(0.0, device=first_p.device)
         for p, state, param_names in tuples:
             grad = p.grad
+            assert grad is not None
             if grad.is_sparse:
                 raise RuntimeError("ScaledAdam optimizer does not support sparse gradients")
             if p.numel() == p.shape[0]:  # a batch of scalars
@@ -309,9 +312,11 @@ class ScaledAdam(BatchedOptimizer):
             else:
                 tot_sumsq += ((grad * state["param_rms"]) ** 2).sum()
 
+        # 循环至少执行一次（开头已断言 tuples 非空）；下面用到的是最后一批的参数
+        last_p, _, last_param_names = tuples[-1]
         tot_norm = tot_sumsq.sqrt()
         if "model_norms" not in first_state:
-            first_state["model_norms"] = torch.zeros(clipping_update_period, device=p.device)
+            first_state["model_norms"] = torch.zeros(clipping_update_period, device=last_p.device)
         first_state["model_norms"][step % clipping_update_period] = tot_norm
 
         if step % clipping_update_period == 0:
@@ -354,7 +359,7 @@ class ScaledAdam(BatchedOptimizer):
         if ans < 0.1:
             logger.warning(f"Scaling gradients by {ans}, model_norm_threshold={model_norm_threshold}")
             if self.show_dominant_parameters:
-                assert p.shape[0] == len(param_names)
+                assert last_p.shape[0] == len(last_param_names)
                 self._show_gradient_dominating_parameter(tuples, tot_sumsq)
         return ans
 
@@ -372,10 +377,11 @@ class ScaledAdam(BatchedOptimizer):
             tot_sumsq: sumsq of all parameters. Though it's could be calculated
                 from tuples, we still pass it to save some time.
         """
-        all_sumsq_orig = {}
+        all_sumsq_orig: dict[str, tuple[Tensor, Tensor, Tensor, Tensor]] = {}
         for p, state, batch_param_names in tuples:
             # p is a stacked batch parameters.
             batch_grad = p.grad
+            assert batch_grad is not None
             if p.numel() == p.shape[0]:  # a batch of scalars
                 batch_sumsq_orig = batch_grad**2
                 # Dummpy values used by following `zip` statement.
@@ -393,8 +399,9 @@ class ScaledAdam(BatchedOptimizer):
                 proportion_orig = sumsq_orig / tot_sumsq
                 all_sumsq_orig[name] = (proportion_orig, sumsq_orig, rms, grad)
 
+        # 逐项相加，与内置 sum 的运算顺序一致
         assert torch.isclose(
-            sum([value[0] for value in all_sumsq_orig.values()]).cpu(),
+            reduce(operator.add, (value[0] for value in all_sumsq_orig.values())).cpu(),
             torch.tensor(1.0),
         )
         sorted_by_proportion = dict(
@@ -434,6 +441,7 @@ class ScaledAdam(BatchedOptimizer):
         beta1 = group["betas"][0]
 
         grad = p.grad
+        assert grad is not None
         if clipping_scale != 1.0:
             grad = grad * clipping_scale
         step = state["step"]

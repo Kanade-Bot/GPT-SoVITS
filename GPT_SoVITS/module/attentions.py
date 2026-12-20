@@ -1,4 +1,5 @@
 import math
+from typing import Literal
 
 import torch
 from torch import nn
@@ -212,6 +213,8 @@ class MultiHeadAttention(nn.Module):
         nn.init.xavier_uniform_(self.conv_v.weight)
         if proximal_init:
             with torch.no_grad():
+                assert self.conv_q.weight is not None and self.conv_q.bias is not None
+                assert self.conv_k.weight is not None and self.conv_k.bias is not None
                 self.conv_k.weight.copy_(self.conv_q.weight)
                 self.conv_k.bias.copy_(self.conv_q.bias)
 
@@ -277,6 +280,7 @@ class MultiHeadAttention(nn.Module):
         return ret
 
     def _get_relative_embeddings(self, relative_embeddings, length):
+        assert self.window_size is not None
         # Pad first before slice to avoid using cond ops.
         pad_length = max(length - (self.window_size + 1), 0)
         slice_start_position = max((self.window_size + 1) - length, 0)
@@ -406,7 +410,7 @@ class Depthwise_Separable_Conv1D(nn.Module):
         padding=0,
         dilation=1,
         bias=True,
-        padding_mode="zeros",  # TODO: refine this type
+        padding_mode: Literal["zeros", "reflect", "replicate", "circular"] = "zeros",
         device=None,
         dtype=None,
     ):
@@ -456,7 +460,7 @@ class Depthwise_Separable_TransposeConv1D(nn.Module):
         output_padding=0,
         bias=True,
         dilation=1,
-        padding_mode="zeros",  # TODO: refine this type
+        padding_mode: Literal["zeros", "reflect", "replicate", "circular"] = "zeros",
         device=None,
         dtype=None,
     ):
@@ -634,6 +638,7 @@ class TransformerCouplingLayer(nn.Module):
         )
         self.post = nn.Conv1d(hidden_channels, self.half_channels * (2 - mean_only), 1)
         self.post.weight.data.zero_()
+        assert self.post.bias is not None
         self.post.bias.data.zero_()
 
     def forward(self, x, x_mask, g=None, reverse=False):

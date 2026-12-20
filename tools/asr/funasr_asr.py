@@ -55,7 +55,8 @@ def disable_flash_attention_probe():
     import transformers.utils
     import transformers.utils.import_utils
 
-    transformers.utils.import_utils.is_flash_attn_2_available = lambda: False
+    # is_flash_attn_2_available 是 transformers.utils 的私有再导出，这里是有意覆盖
+    transformers.utils.import_utils.is_flash_attn_2_available = lambda: False  # type: ignore[reportPrivateImportUsage]
     transformers.utils.is_flash_attn_2_available = lambda: False
 
 
