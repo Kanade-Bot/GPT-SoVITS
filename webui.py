@@ -80,6 +80,7 @@ from config import (
     webui_port_main,
     webui_port_subfix,
     webui_port_uvr5,
+    webui_server_name,
 )
 from tools import my_utils
 from tools.my_utils import check_details, check_for_existance
@@ -267,14 +268,25 @@ def change_label(path_list):
     if p_label is None:
         check_for_existance([path_list])
         path_list = my_utils.clean_path(path_list)
-        cmd = f'"{python_exec}" -s tools/subfix_webui.py --load_list "{path_list}" --webui_port {webui_port_subfix} --is_share {is_share}'
+        # 参数以列表传递（不经 shell）：路径里的引号、分号等字符不会被当成命令
+        cmd = [
+            python_exec,
+            "-s",
+            "tools/subfix_webui.py",
+            "--load_list",
+            path_list,
+            "--webui_port",
+            str(webui_port_subfix),
+            "--is_share",
+            str(is_share),
+        ]
         yield (
             process_info(process_name_subfix, "opened"),
             {"__type__": "update", "visible": False},
             {"__type__": "update", "visible": True},
         )
-        print(cmd)
-        p_label = Popen(cmd, shell=True)
+        print(subprocess.list2cmdline(cmd))
+        p_label = Popen(cmd)
     else:
         kill_process(p_label.pid, process_name_subfix)
         p_label = None
@@ -358,14 +370,24 @@ def open_asr(asr_inp_dir, asr_opt_dir, asr_model, asr_model_size, asr_lang, asr_
         asr_inp_dir = my_utils.clean_path(asr_inp_dir)
         asr_opt_dir = my_utils.clean_path(asr_opt_dir)
         check_for_existance([asr_inp_dir])
-        cmd = f'"{python_exec}" -s tools/asr/{asr_dict[asr_model]["path"]}'
-        cmd += f' -i "{asr_inp_dir}"'
-        cmd += f' -o "{asr_opt_dir}"'
-        cmd += f" -s {asr_model_size}"
-        cmd += f" -l {asr_lang}"
-        cmd += f" -p {asr_precision}"
+        # 参数以列表传递（不经 shell）：路径里的引号、分号等字符不会被当成命令
+        cmd = [
+            python_exec,
+            "-s",
+            f"tools/asr/{asr_dict[asr_model]['path']}",
+            "-i",
+            asr_inp_dir,
+            "-o",
+            asr_opt_dir,
+            "-s",
+            str(asr_model_size),
+            "-l",
+            str(asr_lang),
+            "-p",
+            str(asr_precision),
+        ]
         if "backend" in asr_dict[asr_model]:
-            cmd += f" --backend {asr_dict[asr_model]['backend']}"
+            cmd += ["--backend", str(asr_dict[asr_model]["backend"])]
         output_file_name = os.path.basename(asr_inp_dir)
         output_folder = asr_opt_dir or "output/asr_opt"
         output_file_path = os.path.abspath(f"{output_folder}/{output_file_name}.list")
@@ -377,8 +399,8 @@ def open_asr(asr_inp_dir, asr_opt_dir, asr_model, asr_model_size, asr_lang, asr_
             {"__type__": "update"},
             {"__type__": "update"},
         )
-        print(cmd)
-        p_asr = Popen(cmd, shell=True)
+        print(subprocess.list2cmdline(cmd))
+        p_asr = Popen(cmd)
         p_asr.wait()
         p_asr = None
         yield (
@@ -421,10 +443,18 @@ def open_denoise(denoise_inp_dir, denoise_opt_dir):
         denoise_inp_dir = my_utils.clean_path(denoise_inp_dir)
         denoise_opt_dir = my_utils.clean_path(denoise_opt_dir)
         check_for_existance([denoise_inp_dir])
-        cmd = (
-            f'"{python_exec}" -s tools/cmd-denoise.py -i "{denoise_inp_dir}" -o "{denoise_opt_dir}"'
-            f" -p {'float16' if is_half == True else 'float32'}"
-        )
+        # 参数以列表传递（不经 shell）：路径里的引号、分号等字符不会被当成命令
+        cmd = [
+            python_exec,
+            "-s",
+            "tools/cmd-denoise.py",
+            "-i",
+            denoise_inp_dir,
+            "-o",
+            denoise_opt_dir,
+            "-p",
+            "float16" if is_half == True else "float32",
+        ]
 
         yield (
             process_info(process_name_denoise, "opened"),
@@ -433,8 +463,8 @@ def open_denoise(denoise_inp_dir, denoise_opt_dir):
             {"__type__": "update"},
             {"__type__": "update"},
         )
-        print(cmd)
-        p_denoise = Popen(cmd, shell=True)
+        print(subprocess.list2cmdline(cmd))
+        p_denoise = Popen(cmd)
         p_denoise.wait()
         p_denoise = None
         yield (
@@ -694,9 +724,25 @@ def open_slice(inp, opt_root, threshold, min_length, min_interval, hop_size, max
         return
     if ps_slice == []:
         for i_part in range(n_parts):
-            cmd = f'"{python_exec}" -s tools/slice_audio.py "{inp}" "{opt_root}" {threshold} {min_length} {min_interval} {hop_size} {max_sil_kept} {_max} {alpha} {i_part} {n_parts}'
-            print(cmd)
-            p = Popen(cmd, shell=True)
+            # 参数以列表传递（不经 shell）：路径里的引号、分号等字符不会被当成命令
+            cmd = [
+                python_exec,
+                "-s",
+                "tools/slice_audio.py",
+                inp,
+                opt_root,
+                str(threshold),
+                str(min_length),
+                str(min_interval),
+                str(hop_size),
+                str(max_sil_kept),
+                str(_max),
+                str(alpha),
+                str(i_part),
+                str(n_parts),
+            ]
+            print(subprocess.list2cmdline(cmd))
+            p = Popen(cmd)
             ps_slice.append(p)
         yield (
             process_info(process_name_slice, "opened"),
@@ -2026,7 +2072,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
             gr.Markdown(value=i18n("施工中，请静候佳音"))
 
     app.queue().launch(  # concurrency_count=511, max_size=1022
-        server_name="0.0.0.0",
+        server_name=webui_server_name,
         inbrowser=True,
         share=is_share,
         server_port=webui_port_main,

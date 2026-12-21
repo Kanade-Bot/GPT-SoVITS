@@ -144,6 +144,8 @@ uv sync --group cu128 --group full   # NVIDIA GPU, legacy option (PyTorch 2.11)
 .venv/Scripts/python webui.py    # Windows
 ```
 
+> **Note:** the WebUI listens on `127.0.0.1` only and has no login. To open it from another device on a trusted network, set the environment variable `webui_server_name=0.0.0.0` before starting it (`is_share=True` still gives a temporary public Gradio link).
+
 #### Install FFmpeg
 
 ##### Conda Users

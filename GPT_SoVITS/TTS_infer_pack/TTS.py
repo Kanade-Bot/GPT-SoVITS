@@ -37,7 +37,7 @@ from module.mel_processing import mel_spectrogram_torch, spectrogram_torch
 from module.models import Generator, SynthesizerTrn, SynthesizerTrnV3
 from module.models_v5 import V5_VERSIONS, synthesize_v5_mel
 from peft import LoraConfig, get_peft_model
-from process_ckpt import get_sovits_version_from_path_fast, load_sovits_new
+from process_ckpt import get_sovits_version_from_path_fast, load_sovits_new, load_weights
 from sv import SV
 from transformers import AutoModelForMaskedLM, AutoTokenizer, PreTrainedTokenizerBase
 
@@ -700,7 +700,7 @@ class TTS:
         self.configs.t2s_weights_path = weights_path
         self.configs.save_configs()
         self.configs.hz = 50
-        dict_s1 = torch.load(weights_path, map_location=self.configs.device, weights_only=False)
+        dict_s1 = load_weights(weights_path, map_location=self.configs.device)
         config = dict_s1["config"]
         self.configs.max_sec = config["data"]["max_sec"]
         t2s_model = Text2SemanticLightningModule(config, "****", is_train=False)

@@ -133,6 +133,8 @@ uv sync --group cu128 --group full   # NVIDIA GPU, legacy option (PyTorch 2.11)
 .venv/Scripts/python webui.py    # Windows
 ```
 
+> **注意：** WebUI 默认只监听本机（`127.0.0.1`），且没有登录验证。需要在可信局域网内用别的设备访问时，启动前设置环境变量 `webui_server_name=0.0.0.0`（`is_share=True` 仍可生成临时公网链接）。
+
 #### 安装 FFmpeg
 
 ##### Conda 用户

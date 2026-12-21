@@ -92,6 +92,8 @@ infer_ttswebui = os.environ.get("infer_ttswebui", "9872")
 infer_ttswebui = int(infer_ttswebui)
 is_share = os.environ.get("is_share", "False")
 is_share = eval(is_share)
+# 默认只监听本机；需要在可信局域网内用别的设备访问时设环境变量 webui_server_name=0.0.0.0
+webui_server_name = os.environ.get("webui_server_name", "127.0.0.1")
 if "_CUDA_VISIBLE_DEVICES" in os.environ:
     os.environ["CUDA_VISIBLE_DEVICES"] = os.environ["_CUDA_VISIBLE_DEVICES"]
 is_half = eval(os.environ.get("is_half", "True")) and torch.cuda.is_available()
@@ -235,7 +237,7 @@ else:
 
 ###todo:put them to process_ckpt and modify my_save func (save sovits weights), gpt save weights use my_save in process_ckpt
 # symbol_version-model_version-if_lora_v3
-from process_ckpt import get_sovits_version_from_path_fast, load_sovits_new
+from process_ckpt import get_sovits_version_from_path_fast, load_sovits_new, load_weights
 
 v3v4set = {"v3", "v4"} | V5_VERSIONS
 t2s_model_cudagraph = None
@@ -414,7 +416,7 @@ def change_gpt_weights(gpt_path):
     t2s_model_cudagraph = None
     gpt_path_global = gpt_path
     hz = 50
-    dict_s1 = torch.load(gpt_path, map_location="cpu", weights_only=False)
+    dict_s1 = load_weights(gpt_path)
     config = dict_s1["config"]
     max_sec = config["data"]["max_sec"]
     t2s_model = Text2SemanticLightningModule(config, "****", is_train=False)
@@ -1632,7 +1634,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
 
 if __name__ == "__main__":
     app.queue().launch(  # concurrency_count=511, max_size=1022
-        server_name="0.0.0.0",
+        server_name=webui_server_name,
         inbrowser=True,
         share=is_share,
         server_port=infer_ttswebui,

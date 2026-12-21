@@ -3,6 +3,10 @@ name: Build and Publish Docker Image
 on:
   workflow_dispatch:
 
+# Least privilege: every job only needs to check out the repository.
+permissions:
+  contents: read
+
 jobs:
   generate-meta:
     runs-on: ubuntu-22.04

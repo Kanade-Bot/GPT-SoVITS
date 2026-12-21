@@ -1,14 +1,37 @@
+import contextlib
 import os
+import pickle
 import shutil
 import traceback
 from collections import OrderedDict
 from time import time as ttime
 
 import torch
+from utils import HParams
 
 from tools.i18n.i18n import I18nAuto
 
 i18n = I18nAuto()
+
+# 推理入口（WebUI / API）加载的权重路径来自用户输入，所以统一走下面的 load_weights：weights_only=True
+# 只还原张量与基础类型，不执行权重文件里携带的 pickle 代码。SoVITS 权重把 config 存成 utils.HParams
+# 实例（纯数据容器），需要显式放行；路径固定写成权重里记录的 utils.HParams。
+torch.serialization.add_safe_globals([(HParams, "utils.HParams")])
+
+
+def load_weights(file, map_location="cpu", mmap=False):
+    """torch.load 的安全入口，返回值与 torch.load 相同；mmap 只对磁盘上的文件有意义。"""
+    try:
+        return torch.load(file, map_location=map_location, weights_only=True, mmap=mmap)
+    except pickle.UnpicklingError as e:
+        unsafe: list[str] = []
+        with contextlib.suppress(Exception):
+            unsafe = torch.serialization.get_unsafe_globals_in_checkpoint(file)
+        reason = f"其中包含不受信任的对象 {', '.join(unsafe)}" if unsafe else str(e).split("\n", 1)[0]
+        raise RuntimeError(
+            f"无法安全加载权重 {file!r}：{reason}"
+            "。权重只允许包含张量、基础类型和 utils.HParams；来源不明的权重文件不要加载。"
+        ) from e
 
 
 def my_save(fea, path):  #####fix issue: torch.save doesn't support chinese path
@@ -158,5 +181,5 @@ def load_sovits_new(sovits_path):
             bio = BytesIO()
             bio.write(data)
             bio.seek(0)
-            return torch.load(bio, map_location="cpu", weights_only=False)
-    return torch.load(sovits_path, map_location="cpu", weights_only=False)
+            return load_weights(bio)
+    return load_weights(sovits_path)

@@ -411,8 +411,9 @@ if __name__ == "__main__":
             outputs=[*g_text_list, *g_audio_list, *g_checkbox_list],
         )
 
+    # 默认只监听本机；需要在可信局域网内用别的设备访问时设环境变量 webui_server_name=0.0.0.0
     demo.launch(
-        server_name="0.0.0.0",
+        server_name=os.environ.get("webui_server_name", "127.0.0.1"),
         inbrowser=True,
         # quiet=True,
         share=eval(args.is_share),

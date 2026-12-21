@@ -8,6 +8,7 @@ import numpy as np
 import soundfile as sf
 import torch
 import yaml
+from audio_convert import run_ffmpeg
 from torch import nn
 from tqdm import tqdm
 
@@ -252,7 +253,7 @@ class Roformer_Loader:
             sf.write(path, data, sr)
         else:
             sf.write(path, data, sr)
-            os.system(f'ffmpeg -i "{path}" -vn "{path[:-3] + format}" -q:a 2 -y')
+            run_ffmpeg("-i", path, "-vn", path[:-3] + format, "-q:a", "2", "-y")
             with contextlib.suppress(Exception):
                 os.remove(path)
 
@@ -290,7 +291,7 @@ class Roformer_Loader:
         print(f"Detected model type: {self.model_type}")
         model = self.get_model_from_config()
         assert model is not None
-        state_dict = torch.load(model_path, map_location="cpu")
+        state_dict = torch.load(model_path, map_location="cpu", weights_only=True)
         model.load_state_dict(state_dict)
 
         if is_half == False:

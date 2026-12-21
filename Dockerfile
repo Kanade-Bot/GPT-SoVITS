@@ -36,6 +36,10 @@ EXPOSE 9871 9872 9873 9874 9880
 
 ENV PYTHONPATH="/workspace/GPT-SoVITS"
 
+# The WebUI binds to 127.0.0.1 by default; inside a container it has to listen on 0.0.0.0
+# for the published ports to work.
+ENV webui_server_name=0.0.0.0
+
 RUN conda init bash && echo "conda activate base" >> ~/.bashrc
 
 WORKDIR /workspace

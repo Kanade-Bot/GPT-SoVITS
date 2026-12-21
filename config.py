@@ -151,6 +151,10 @@ pretrained_gpt_path = "GPT_SoVITS/pretrained_models/s1bert25hz-2kh-longer-epoch=
 exp_root = "logs"
 python_exec = sys.executable or "python"
 
+# WebUI 的监听地址：默认只监听本机（页面没有登录验证，各页签还会按输入的路径启动命令、加载权重）。
+# 需要在可信局域网内用别的设备访问时，启动前设置环境变量 webui_server_name=0.0.0.0。
+webui_server_name = os.environ.get("webui_server_name", "127.0.0.1")
+
 webui_port_main = 9874
 webui_port_uvr5 = 9873
 webui_port_infer_tts = 9872

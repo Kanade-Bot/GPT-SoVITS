@@ -12,6 +12,10 @@ on:
         required: false
         default: ""
 
+# Least privilege: the job only needs to check out the repository (uploads go to ModelScope / Hugging Face).
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: windows-latest

@@ -3,6 +3,8 @@ import logging
 import os
 from typing import cast
 
+from audio_convert import run_ffmpeg
+
 logger = logging.getLogger(__name__)
 
 import librosa
@@ -193,12 +195,12 @@ class Predictor:
             opt_path_vocal = path_vocal[:-4] + f".{format}"
             opt_path_other = path_other[:-4] + f".{format}"
             if os.path.exists(path_vocal):
-                os.system(f'ffmpeg -i "{path_vocal}" -vn "{opt_path_vocal}" -q:a 2 -y')
+                run_ffmpeg("-i", path_vocal, "-vn", opt_path_vocal, "-q:a", "2", "-y")
                 if os.path.exists(opt_path_vocal):
                     with contextlib.suppress(Exception):
                         os.remove(path_vocal)
             if os.path.exists(path_other):
-                os.system(f'ffmpeg -i "{path_other}" -vn "{opt_path_other}" -q:a 2 -y')
+                run_ffmpeg("-i", path_other, "-vn", opt_path_other, "-q:a", "2", "-y")
                 if os.path.exists(opt_path_other):
                     with contextlib.suppress(Exception):
                         os.remove(path_other)

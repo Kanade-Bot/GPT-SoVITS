@@ -128,6 +128,8 @@ uv sync --group cu128 --group full   # NVIDIA GPU, legacy option (PyTorch 2.11)
 .venv/Scripts/python webui.py    # Windows
 ```
 
+> **Not:** WebUI varsayılan olarak yalnızca yerel makinede (`127.0.0.1`) dinler ve oturum açma doğrulaması yoktur. Güvenilir bir ağdaki başka bir cihazdan erişmek için başlatmadan önce `webui_server_name=0.0.0.0` ortam değişkenini ayarlayın (`is_share=True` ile geçici bir genel bağlantı da oluşturabilirsiniz).
+
 #### FFmpeg'i Yükleme
 
 ##### Conda Kullanıcıları

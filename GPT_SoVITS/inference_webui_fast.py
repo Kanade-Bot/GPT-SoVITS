@@ -54,6 +54,8 @@ infer_ttswebui = os.environ.get("infer_ttswebui", "9872")
 infer_ttswebui = int(infer_ttswebui)
 is_share = os.environ.get("is_share", "False")
 is_share = eval(is_share)
+# 默认只监听本机；需要在可信局域网内用别的设备访问时设环境变量 webui_server_name=0.0.0.0
+webui_server_name = os.environ.get("webui_server_name", "127.0.0.1")
 if "_CUDA_VISIBLE_DEVICES" in os.environ:
     os.environ["CUDA_VISIBLE_DEVICES"] = os.environ["_CUDA_VISIBLE_DEVICES"]
 
@@ -691,7 +693,7 @@ with gr.Blocks(title="GPT-SoVITS WebUI", analytics_enabled=False, js=js, css=css
 
 if __name__ == "__main__":
     app.queue().launch(  # concurrency_count=511, max_size=1022
-        server_name="0.0.0.0",
+        server_name=webui_server_name,
         inbrowser=True,
         share=is_share,
         server_port=infer_ttswebui,

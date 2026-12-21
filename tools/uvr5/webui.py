@@ -15,6 +15,7 @@ import sys
 
 import ffmpeg
 import torch
+from audio_convert import run_ffmpeg
 from bsroformer import Roformer_Loader
 from mdxnet import MDXNetDereverb
 from vr import AudioPre, AudioPreDeEcho
@@ -29,6 +30,8 @@ device = sys.argv[1]
 is_half = eval(sys.argv[2])
 webui_port_uvr5 = int(sys.argv[3])
 is_share = eval(sys.argv[4])
+# 默认只监听本机；需要在可信局域网内用别的设备访问时设环境变量 webui_server_name=0.0.0.0
+webui_server_name = os.environ.get("webui_server_name", "127.0.0.1")
 
 
 def html_left(text, label="p"):
@@ -95,7 +98,7 @@ def uvr(model_name, inp_root, save_root_vocal, paths, save_root_ins, agg, format
                 traceback.print_exc()
             if need_reformat == 1:
                 tmp_path = f"{os.path.join(os.environ['TEMP'])}/{os.path.basename(inp_path)}.reformatted.wav"
-                os.system(f'ffmpeg -i "{inp_path}" -vn -acodec pcm_s16le -ac 2 -ar 44100 "{tmp_path}" -y')
+                run_ffmpeg("-i", inp_path, "-vn", "-acodec", "pcm_s16le", "-ac", "2", "-ar", "44100", tmp_path, "-y")
                 inp_path = tmp_path
             try:
                 if done == 0:
@@ -215,7 +218,7 @@ with gr.Blocks(title="UVR5 WebUI", analytics_enabled=False) as app:
                     api_name="uvr_convert",
                 )
 app.queue().launch(  # concurrency_count=511, max_size=1022
-    server_name="0.0.0.0",
+    server_name=webui_server_name,
     inbrowser=True,
     share=is_share,
     server_port=webui_port_uvr5,

@@ -10,6 +10,7 @@ import librosa
 import numpy as np
 import soundfile as sf
 import torch
+from audio_convert import run_ffmpeg
 from lib.lib_v5 import nets_61968KB as Nets
 from lib.lib_v5 import spec_utils
 from lib.lib_v5.model_param_init import ModelParameters
@@ -32,7 +33,7 @@ class AudioPre:
         }
         mp = ModelParameters(f"{parent_directory}/lib/lib_v5/modelparams/4band_v2.json")
         model = Nets.CascadedASPPNet(mp.param["bins"] * 2)
-        cpk = torch.load(model_path, map_location="cpu")
+        cpk = torch.load(model_path, map_location="cpu", weights_only=True)
         model.load_state_dict(cpk)
         model.eval()
         if is_half:
@@ -144,9 +145,7 @@ class AudioPre:
                 )
                 if os.path.exists(path):
                     opt_format_path = path[:-4] + f".{format}"
-                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
-                    print(cmd)
-                    os.system(cmd)
+                    run_ffmpeg("-i", path, "-vn", opt_format_path, "-q:a", "2", "-y")
                     if os.path.exists(opt_format_path):
                         with contextlib.suppress(Exception):
                             os.remove(path)
@@ -179,9 +178,7 @@ class AudioPre:
                 )
                 if os.path.exists(path):
                     opt_format_path = path[:-4] + f".{format}"
-                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
-                    print(cmd)
-                    os.system(cmd)
+                    run_ffmpeg("-i", path, "-vn", opt_format_path, "-q:a", "2", "-y")
                     if os.path.exists(opt_format_path):
                         with contextlib.suppress(Exception):
                             os.remove(path)
@@ -203,7 +200,7 @@ class AudioPreDeEcho:
         mp = ModelParameters(f"{parent_directory}/lib/lib_v5/modelparams/4band_v3.json")
         nout = 64 if "DeReverb" in model_path else 48
         model = CascadedNet(mp.param["bins"] * 2, nout)
-        cpk = torch.load(model_path, map_location="cpu")
+        cpk = torch.load(model_path, map_location="cpu", weights_only=True)
         model.load_state_dict(cpk)
         model.eval()
         if is_half:
@@ -310,9 +307,7 @@ class AudioPreDeEcho:
                 )
                 if os.path.exists(path):
                     opt_format_path = path[:-4] + f".{format}"
-                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
-                    print(cmd)
-                    os.system(cmd)
+                    run_ffmpeg("-i", path, "-vn", opt_format_path, "-q:a", "2", "-y")
                     if os.path.exists(opt_format_path):
                         with contextlib.suppress(Exception):
                             os.remove(path)
@@ -341,9 +336,7 @@ class AudioPreDeEcho:
                 )
                 if os.path.exists(path):
                     opt_format_path = path[:-4] + f".{format}"
-                    cmd = f'ffmpeg -i "{path}" -vn "{opt_format_path}" -q:a 2 -y'
-                    print(cmd)
-                    os.system(cmd)
+                    run_ffmpeg("-i", path, "-vn", opt_format_path, "-q:a", "2", "-y")
                     if os.path.exists(opt_format_path):
                         with contextlib.suppress(Exception):
                             os.remove(path)

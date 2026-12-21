@@ -86,14 +86,14 @@ dev = ["ruff>=0.17"]
 
 cpu = [
   "onnxruntime>=1.23",
-  "torch>=2.11",
+  "torch>=2.13",
   "torchcodec>=0.17",
   { include-group = "torch-common" },
 ]
 cu126 = [
   "onnxruntime>=1.23; sys_platform == 'darwin' or (platform_machine != 'x86_64' and platform_machine != 'AMD64')",
   "onnxruntime-gpu>=1.23; sys_platform != 'darwin' and (platform_machine == 'x86_64' or platform_machine == 'AMD64')",
-  "torch>=2.11",
+  "torch>=2.13",
   "torchcodec>=0.17",
   { include-group = "torch-common" },
 ]
@@ -107,7 +107,7 @@ cu128 = [
 cu132 = [
   "onnxruntime>=1.23; sys_platform == 'darwin' or (platform_machine != 'x86_64' and platform_machine != 'AMD64')",
   "onnxruntime-gpu>=1.23; sys_platform != 'darwin' and (platform_machine == 'x86_64' or platform_machine == 'AMD64')",
-  "torch>=2.11",
+  "torch>=2.13",
   "torchcodec>=0.17",
   { include-group = "torch-common" },
 ]
@@ -231,6 +231,11 @@ line-ending = "lf"
 [tool.uv]
 # 设备分组互斥：一次只能选一个。
 conflicts = [[{ group = "cpu" }, { group = "cu126" }, { group = "cu128" }, { group = "cu132" }]]
+# torch 2.11（cu128 分组唯一可用的版本）的元数据钉了 setuptools<82，会把 setuptools 锁到 81.0.0（有已知漏洞，
+# Dependabot 告警）。torch 2.11 的 wheel 里没有任何 pkg_resources 引用，那个上限只是上游对 pkg_resources
+# 弃用的保守预防（2.13 起已改成 setuptools>=77.0.3），所以这里覆盖掉所有包对 setuptools 的要求。
+# constraint-dependencies 只能收窄，解除上限必须用 override。
+override-dependencies = ["setuptools>=84.1.0"]
 
 # PyTorch wheel 按设备取自阿里云镜像的平面目录（format = "flat"：目录页直接列出 wheel 文件，没有 <包名>/
 # 索引子页，也不带 sha256），只用于下面显式指定的包；macOS 没有对应 wheel，回落到默认源。

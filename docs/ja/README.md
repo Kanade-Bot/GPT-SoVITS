@@ -123,6 +123,8 @@ uv sync --group cu128 --group full   # NVIDIA GPU, legacy option (PyTorch 2.11)
 .venv/Scripts/python webui.py    # Windows
 ```
 
+> **注意:** WebUI はデフォルトでローカル（`127.0.0.1`）のみで待ち受け、ログイン認証はありません。信頼できるネットワーク上の別デバイスからアクセスする場合は、起動前に環境変数 `webui_server_name=0.0.0.0` を設定してください（`is_share=True` で一時的な公開リンクも作成できます）。
+
 #### FFmpeg をインストールします
 
 ##### Conda ユーザー

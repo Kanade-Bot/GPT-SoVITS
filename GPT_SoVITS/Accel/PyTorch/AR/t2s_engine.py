@@ -7,7 +7,6 @@ import time
 import traceback
 from collections import deque
 from importlib import import_module
-from inspect import signature
 from queue import Empty, SimpleQueue
 from typing import Literal
 
@@ -344,10 +343,10 @@ class T2SEngine(T2SEngineProtocol):
         decoder_cls_name = "T2SDecoder"
         decoder_mod = import_module(module_path, package=__package__)
         decoder_cls: type[T2SDecoderABC] = getattr(decoder_mod, decoder_cls_name)
-        load_options = {"map_location": "cpu", "weights_only": False}
-        if "mmap" in signature(torch.load).parameters:
-            load_options["mmap"] = True
-        dict_s1 = torch.load(weights_path, **load_options)
+        # 推理入口共用的 weights_only=True 加载器（不执行权重文件里携带的 pickle 代码）
+        from process_ckpt import load_weights
+
+        dict_s1 = load_weights(weights_path, mmap=True)
         config = dict_s1["config"]
         decoder_options = {"max_batch_size": max_batch_size}
         if max_seq_length is not None:
