@@ -25,6 +25,15 @@ Güçlü Birkaç Örnekli Ses Dönüştürme ve Metinden Konuşmaya Web Arayüz�
 
 ---
 
+> [!IMPORTANT]
+> **Bu depo, [RVC-Boss/GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) projesinin bir fork'u olup [Kanade-Bot](https://github.com/Kanade-Bot) tarafından bağımsız olarak sürdürülür.** Upstream'e ek olarak şunları içerir:
+>
+> - Kanade ses tonu ince ayar pipeline'ı (`GPT-SoVITS微调训练方案.md` ve eşlik eden betikler)
+> - Ters WebSocket `tts-ws/1.0` protokolü için CPU çıkarım düğümü (`ws_node.py`, `TTS_WebSocket协议.md`)
+> - uv ile yönetilen bağımlılıklar (`pyproject.toml` + `uv.lock`, Python 3.11–3.14); isteğe bağlı özellikler gruplar hâlinde yüklenir
+>
+> Orijinal proje için upstream deposuna bakın.
+
 ## Özellikler:
 
 1. **Sıfır Örnekli Metinden Konuşmaya:** 5 saniyelik bir vokal örneği girin ve anında metinden konuşmaya dönüşümünü deneyimleyin.
@@ -103,27 +112,38 @@ bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--downloa
 
 #### Bağımlılıkları Yükleme
 
+Bağımlılıklar `pyproject.toml` içinde bildirilir ve `uv.lock` içinde sabitlenir; [uv](https://docs.astral.sh/uv/getting-started/installation/) ile `.venv/` içine yüklenir.
+
+1. **uv'yi yükleyin.** uv uygun bir Python'ı kendisi seçer (3.11–3.14, 3.12 önerilir); seçmek için örneğin `--python 3.12` belirtebilirsiniz.
+2. **Derleme araçlarını hazırlayın.** `pyopenjtalk` ve `jieba-fast` wheel içermez; yüklenmeleri için bir C++ derleyicisi ve Python başlık dosyaları gerekir (sistem Python'ı `-dev` paketine ihtiyaç duyar, örn. `sudo apt install build-essential python3-dev`; uv ile kurulan Python'lar başlık dosyalarını içerir). Korece ön uç (`mecab-ko`), sözlüğü paketin içinde gelen bir wheel olarak kurulur.
+3. **Yalnızca bir cihaz grubunu** `.venv/` içine senkronize edin. Bu grup tek başına çıkarımı, API'yi ve WS düğümünü kapsar; geri kalan her şey için özellik gruplarını ekleyin (aşağıya bakın).
+
+| Cihaz grubu | Hedef ortam | Komut |
+| ----------- | ----------- | ----- |
+| `cpu` | Yalnızca CPU (Linux / macOS / Windows), yalnızca çıkarım | `uv sync --group cpu` |
+| `cu132` | NVIDIA GPU, CUDA 13.2 destekli sürücü (en yeni PyTorch) | `uv sync --group cu132 --group full` |
+| `cu126` | NVIDIA GPU, yalnızca CUDA 12.x'i destekleyen sürücüler | `uv sync --group cu126 --group full` |
+| `cu128` | NVIDIA GPU, eski seçenek (PyTorch 2.11) | `uv sync --group cu128 --group full` |
+
+Özellik grupları `pyproject.toml` içinde tanımlanır (`[dependency-groups]`) ve serbestçe birleştirilebilir:
+
+| Grup | Sağladığı |
+| ---- | --------- |
+| `full` | `train` + `dataset`: tüm WebUI sekmeleri (ince ayar, ASR etiketleme, konuşma gürültü temizleme) |
+| `train` | İnce ayar betikleri için TensorBoard günlüklemesi |
+| `dataset` | `asr` + `denoise`: "0-Ön Veri Kümesi Alma Aracı" sekmesindeki ASR ve gürültü temizleme araçları |
+| `onnx` | ONNX dışa aktarma |
+| `quant` | torchao niceleme |
+| `gui` | PyQt5 arayüzü |
+| `mlx` | MLX arka ucu (Apple Silicon) |
+
+Örneğin `uv sync --group cu132 --group train` yalnızca ince ayarı yükler; `uv sync --group cpu --group gui --group onnx --group quant` ise CPU kurulumuna masaüstü arayüzünü, ONNX dışa aktarımı ve nicelemeyi ekler.
+
+> **Not:** `uv sync` `.venv/` dizinini tam olarak senkronize eder. Yeniden çalıştırırken aynı grupları yine belirtin; grup belirtmeden çalışan `uv sync`, torch dahil gruplarda bulunan tüm paketleri `.venv/` içinden kaldırır.
+
+Bundan sonra her şey bu ortam üzerinden çalışır, örneğin:
+
 ```bash
-# Dependencies are declared in pyproject.toml and pinned in uv.lock.
-# Install uv first: https://docs.astral.sh/uv/getting-started/installation/
-# Python 3.11-3.14 (3.12 recommended). uv picks a suitable Python by itself; pass e.g. "--python 3.12" to choose one.
-# pyopenjtalk and jieba-fast ship no wheels, so installing them takes a C++ compiler and the Python header files
-# (a system Python needs its -dev package, e.g. `sudo apt install build-essential python3-dev`; Pythons installed by
-# uv include the headers). The Korean front-end (mecab-ko) installs from a wheel with its dictionary bundled.
-# Then sync exactly ONE device group into .venv/. On its own it covers inference, the API and the WS node;
-# append feature groups for everything else (defined in pyproject.toml, [dependency-groups]):
-uv sync --group cpu                  # CPU only (Linux / macOS / Windows), inference only
-uv sync --group cu132 --group full   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
-uv sync --group cu126 --group full   # NVIDIA GPU, drivers that only support CUDA 12.x
-uv sync --group cu128 --group full   # NVIDIA GPU, legacy option (PyTorch 2.11)
-# Feature groups (combine freely):
-#   full = train + dataset     all WebUI tabs: fine-tuning, ASR labelling, speech denoising
-#   train                      TensorBoard logging for the fine-tuning scripts
-#   dataset = asr + denoise    the ASR and denoise tools of the "0-Fetch Datasets" tab
-#   onnx / quant / gui / mlx   ONNX export, torchao quantization, PyQt5 GUI, MLX backend (Apple Silicon)
-# e.g. `uv sync --group cu132 --group train` (fine-tuning only)
-#      `uv sync --group cpu --group gui --group onnx --group quant`
-# Everything runs through that environment, e.g.
 .venv/bin/python webui.py        # Linux / macOS
 .venv/Scripts/python webui.py    # Windows
 ```

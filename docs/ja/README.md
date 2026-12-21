@@ -26,6 +26,15 @@
 
 ---
 
+> [!IMPORTANT]
+> **このリポジトリは [RVC-Boss/GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) の fork です**。[Kanade-Bot](https://github.com/Kanade-Bot) が独自にメンテナンスしており、上流に加えて次の機能を備えています:
+>
+> - Kanade ボイスの微調整パイプライン（`GPT-SoVITS微调训练方案.md` と付属スクリプト）
+> - リバース WebSocket `tts-ws/1.0` プロトコル対応の CPU 推論ノード（`ws_node.py`、`TTS_WebSocket协议.md`）
+> - uv による依存関係の管理（`pyproject.toml` + `uv.lock`、Python 3.11–3.14）。オプション機能はグループ単位でインストールします
+>
+> 元のプロジェクトについては、上流のリポジトリを参照してください。
+
 ## 機能:
 
 1. **Zero-Shot TTS:** たった 5 秒間の音声サンプルで、即座にテキストからその音声に変換できます.
@@ -98,27 +107,38 @@ bash install.sh --device <MPS|CPU> --source <HF|HF-Mirror|ModelScope> [--downloa
 
 #### 依存関係をインストールします
 
+依存関係は `pyproject.toml` で宣言され、`uv.lock` でバージョンが固定されています。[uv](https://docs.astral.sh/uv/getting-started/installation/) を使って `.venv/` にインストールします。
+
+1. **uv をインストールします。** uv が適切な Python を自動的に選びます（3.11–3.14 に対応、3.12 を推奨）。`--python 3.12` のように指定して選ぶこともできます。
+2. **ビルドツールを準備します。** `pyopenjtalk` と `jieba-fast` にはビルド済み wheel がないため、インストールには C++ コンパイラと Python のヘッダーファイルが必要です（システムの Python は対応する `-dev` パッケージが必要です。例: `sudo apt install build-essential python3-dev`。uv でインストールした Python にはヘッダーファイルが含まれます）。韓国語フロントエンド（`mecab-ko`）は辞書同梱の wheel からインストールされます。
+3. **デバイスグループを 1 つだけ** `.venv/` に同期します。それだけで推論、API、WS ノードが使えます。それ以外の機能は機能グループを追加してください（下記参照）。
+
+| デバイスグループ | 対象環境 | コマンド |
+| ---------------- | -------- | -------- |
+| `cpu` | CPU のみ（Linux / macOS / Windows）、推論のみ | `uv sync --group cpu` |
+| `cu132` | NVIDIA GPU、CUDA 13.2 に対応したドライバー（最新の PyTorch） | `uv sync --group cu132 --group full` |
+| `cu126` | NVIDIA GPU、CUDA 12.x までにのみ対応したドライバー | `uv sync --group cu126 --group full` |
+| `cu128` | NVIDIA GPU、レガシーな選択肢（PyTorch 2.11） | `uv sync --group cu128 --group full` |
+
+機能グループは `pyproject.toml` の `[dependency-groups]` で定義されており、自由に組み合わせられます:
+
+| グループ | 内容 |
+| -------- | ---- |
+| `full` | `train` + `dataset`: WebUI のすべてのタブ（微調整、ASR ラベル付け、音声のノイズ除去） |
+| `train` | 微調整スクリプトの TensorBoard ログ出力 |
+| `dataset` | `asr` + `denoise`: 「0-前処理データセット取得ツール」タブの ASR とノイズ除去ツール |
+| `onnx` | ONNX エクスポート |
+| `quant` | torchao による量子化 |
+| `gui` | PyQt5 GUI |
+| `mlx` | MLX バックエンド（Apple Silicon） |
+
+たとえば `uv sync --group cu132 --group train` は微調整のみをインストールし、`uv sync --group cpu --group gui --group onnx --group quant` は CPU 環境にデスクトップ GUI、ONNX エクスポート、量子化を追加します。
+
+> **注意:** `uv sync` は `.venv/` を厳密に同期します。再実行するときも同じグループを指定してください。グループを指定しない `uv sync` は、torch をはじめグループに含まれるすべてのパッケージを `.venv/` から削除します。
+
+以降はすべてこの環境経由で実行します。例:
+
 ```bash
-# Dependencies are declared in pyproject.toml and pinned in uv.lock.
-# Install uv first: https://docs.astral.sh/uv/getting-started/installation/
-# Python 3.11-3.14 (3.12 recommended). uv picks a suitable Python by itself; pass e.g. "--python 3.12" to choose one.
-# pyopenjtalk and jieba-fast ship no wheels, so installing them takes a C++ compiler and the Python header files
-# (a system Python needs its -dev package, e.g. `sudo apt install build-essential python3-dev`; Pythons installed by
-# uv include the headers). The Korean front-end (mecab-ko) installs from a wheel with its dictionary bundled.
-# Then sync exactly ONE device group into .venv/. On its own it covers inference, the API and the WS node;
-# append feature groups for everything else (defined in pyproject.toml, [dependency-groups]):
-uv sync --group cpu                  # CPU only (Linux / macOS / Windows), inference only
-uv sync --group cu132 --group full   # NVIDIA GPU, driver with CUDA 13.2 support (latest PyTorch)
-uv sync --group cu126 --group full   # NVIDIA GPU, drivers that only support CUDA 12.x
-uv sync --group cu128 --group full   # NVIDIA GPU, legacy option (PyTorch 2.11)
-# Feature groups (combine freely):
-#   full = train + dataset     all WebUI tabs: fine-tuning, ASR labelling, speech denoising
-#   train                      TensorBoard logging for the fine-tuning scripts
-#   dataset = asr + denoise    the ASR and denoise tools of the "0-Fetch Datasets" tab
-#   onnx / quant / gui / mlx   ONNX export, torchao quantization, PyQt5 GUI, MLX backend (Apple Silicon)
-# e.g. `uv sync --group cu132 --group train` (fine-tuning only)
-#      `uv sync --group cpu --group gui --group onnx --group quant`
-# Everything runs through that environment, e.g.
 .venv/bin/python webui.py        # Linux / macOS
 .venv/Scripts/python webui.py    # Windows
 ```
